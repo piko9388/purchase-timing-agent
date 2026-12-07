@@ -236,6 +236,16 @@ def decision_nudge(ctx: EventContext) -> str:
 STYLE_PROMPT_HEAD = "문구 선호 요약:"
 
 
+def _merge_style(main, style):
+    """주 대화 결과에 요약 단계의 메시지를 덧붙여 실행 기록에 함께 남긴다(요약 단계는 따로 연 스레드)."""
+    try:
+        msgs = list(main.value["messages"]) + list(style.value["messages"])
+        main.value["messages"] = msgs
+    except (AttributeError, KeyError, TypeError):
+        return style
+    return main
+
+
 def style_prompt(ctx: EventContext) -> str:
     """사용자가 가족 메시지를 거절 · 수정했을 때 한 번 보내는 요약 요청. 이 단계에서는 remember_style 만 보인다."""
     payload = {"feedback": ctx.message_feedback, "sellers": sorted(ctx.world.sellers)}
@@ -340,8 +350,13 @@ def run_agent(ctx: EventContext, model_mode: str, decide: DecisionSource,
         style_asked = True
         ctx.phase = "style"
         try:
-            result = drain(agent.invoke({"messages": [{"role": "user", "content": style_prompt(ctx)}]},
-                                        config, version="v2"))
+            # 새 스레드에서 묻는다. 같은 스레드에서 도구 목록만 바꿔 이어 가면 실제 모델의 이전 사고(thinking)
+            # 블록 서명이 맞지 않아 API 가 거부한다(2026-12-07 실측 400). 요약에 필요한 내용은 style_prompt 에 다 있다.
+            style_config = config | {"configurable": {**config["configurable"],
+                                                      "thread_id": config["configurable"]["thread_id"] + ":style"}}
+            style_result = drain(agent.invoke({"messages": [{"role": "user", "content": style_prompt(ctx)}]},
+                                              style_config, version="v2"))
+            result = _merge_style(result, style_result)
         finally:
             ctx.phase = "main"
 

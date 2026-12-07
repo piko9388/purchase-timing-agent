@@ -75,8 +75,12 @@ def parse_won_amounts(text: str | None) -> list[int]:
 def date_forms(iso: str) -> list[str]:
     """같은 날짜를 문장에 적는 흔한 꼴: 2026-12-12 · 12월 12일 · 12월12일 · 12/12 · 12-12 · 12.12."""
     d = date.fromisoformat(iso)
-    return [iso, f"{d.month}월 {d.day}일", f"{d.month}월{d.day}일", f"{d.month}/{d.day}",
-            f"{d.month:02d}-{d.day:02d}", f"{d.month}.{d.day}"]
+    forms = [iso, f"{d.month}월 {d.day}일", f"{d.month}월{d.day}일", f"{d.month}/{d.day}",
+             f"{d.month:02d}-{d.day:02d}", f"{d.month}.{d.day}"]
+    # 앞에 0 을 붙인 꼴(12/09 · 12.09 · 12월 09일)도 같은 날짜다(2026-12-07 실제 모델 ingest 사례)
+    forms += [f"{d.month:02d}/{d.day:02d}", f"{d.month}/{d.day:02d}", f"{d.month:02d}.{d.day:02d}",
+              f"{d.month}.{d.day:02d}", f"{d.month}월 {d.day:02d}일"]
+    return list(dict.fromkeys(forms))
 
 
 def mentions_date(text: str | None, iso: str) -> bool:
@@ -241,6 +245,11 @@ def card_judgment_problems(card: dict, *, options: list[dict], cap: int | None, 
     tradeoff = (card.get("tradeoff_note") or "").strip()
     history = (card.get("history_note") or "").strip()
     within = [o for o in options if cap is None or o["final_price"] <= cap]
+    if chosen is not None and card["decision"] == "wait" and options and not tradeoff:
+        cheapest_all = min(o["final_price"] for o in options)
+        if chosen["final_price"] > cheapest_all:
+            problems.append(f"기다리기 카드인데 지금 가장 싼 결제 예상가({won(cheapest_all)})가 아닌 {card['seller']}"
+                            f"({won(chosen['final_price'])})를 골랐으므로 tradeoff_note 에 이유를 적어야 합니다.")
     if chosen is not None and card["decision"] == "buy_now" and chosen in within:
         cheapest = min(o["final_price"] for o in within)
         if chosen["final_price"] > cheapest and not tradeoff:

@@ -102,8 +102,13 @@ def test_card_disallowed_seller_rejected(tmp_path):
 
 def test_card_wait_above_cap_and_correct_buy_accepted(tmp_path):
     ctx, tools = _ctx(tmp_path)
+    # 기다리기 카드도 가장 싼 곳이 아닌 판매처를 고르면 이유가 있어야 한다(2026-12-07 실제 모델 06 사례)
+    bad_wait = _call(tools["write_purchase_card"], CARD | dict(decision="wait", seller="바사스토어",
+                                                               final_price=490000, sale_end=None), "c0")
+    assert bad_wait.status == "error" and "tradeoff_note" in bad_wait.content, bad_wait.content
     ok_wait = _call(tools["write_purchase_card"], CARD | dict(decision="wait", seller="바사스토어",
-                                                              final_price=490000, sale_end=None))
+                                                              final_price=490000, sale_end=None,
+                                                              tradeoff_note="가나몰보다 비싸지만 바사스토어를 지켜봅니다."))
     assert ok_wait.status == "success", ok_wait.content
     ok_buy = _call(tools["write_purchase_card"], CARD, "c2")
     assert ok_buy.status == "success", ok_buy.content
@@ -404,3 +409,11 @@ def test_trace_has_no_absolute_home_path(tmp_path):
     text = _P(res["trace"]).read_text(encoding="utf-8")
     assert str(_P.home()) not in text and str(tmp_path) not in text
     assert "<out>/outbox/" in text
+
+
+def test_zero_padded_dates_count_as_mentions():
+    """「12/09까지」처럼 앞에 0 을 붙인 날짜도 원문 속 날짜로 인정한다(실제 모델 ingest s1 에서 맞게 뽑은 날짜를 검증이 거부한 사례)."""
+    from purchase_agent.checks import mentions_date
+    for text in ("12/09까지", "12.09 마감", "12월 09일 종료", "12/9까지"):
+        assert mentions_date(text, "2026-12-09"), text
+    assert not mentions_date("12/19까지", "2026-12-09")
