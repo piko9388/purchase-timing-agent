@@ -350,3 +350,14 @@ def test_exception_in_one_event_does_not_stop_replay(tmp_path, monkeypatch):
 def test_profile_has_no_unused_used_ok():
     profile = json.loads((EXAMPLES / "_common" / "profile.json").read_text(encoding="utf-8"))
     assert "used_ok" not in profile and profile["budget_max"] == 450000
+
+
+def test_trace_has_no_absolute_home_path(tmp_path):
+    """실행 기록은 제출물이다. 이 맥의 홈 경로(사용자 이름)가 남으면 안 된다."""
+    from pathlib import Path as _P
+    from purchase_agent import config as _c
+    from purchase_agent.runner import replay as _replay
+    res = _replay(_c.REPO_ROOT / "examples" / "04_reject_budget", tmp_path, model_mode="offline", log=lambda s: None)
+    text = _P(res["trace"]).read_text(encoding="utf-8")
+    assert str(_P.home()) not in text and str(tmp_path) not in text
+    assert "<out>/outbox/" in text

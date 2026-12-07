@@ -126,6 +126,13 @@ def followup_policy(args: dict, until: date, reason: str, rejected_price: int, n
     억제는 suppress_until 날짜 0시 전까지다(그날부터 다시 알릴 수 있음)."""
     category = args.get("reason_category")
     until_dt = datetime.combine(until, datetime.min.time())
+    # 값 부담(budget) 사유인데 모델이 제안가를 비우면, 값이 내려와도 억제가 끝날 때까지 다시 알리지 못한다.
+    # 그때는 규칙(classify_rejection)과 같은 기본 제안가(거절가의 95%, 1만 원 단위 내림)를 코드가 채운다.
+    target = args.get("retarget_price")
+    filled = False
+    if category == "budget" and target is None:
+        target = (int(rejected_price * 0.95) // 10000) * 10000 or None
+        filled = target is not None
     return {
         "reason": reason,
         "category": category,
@@ -134,9 +141,10 @@ def followup_policy(args: dict, until: date, reason: str, rejected_price: int, n
         "until": fmt_time(until_dt),
         "suppress_days": (until - now.date()).days,
         "rejected_price": rejected_price,
-        "suggested_target": args.get("retarget_price"),
+        "suggested_target": target,
         "source": "model",
         "note": args.get("note"),
+        "target_filled_by_code": filled,
     }
 
 

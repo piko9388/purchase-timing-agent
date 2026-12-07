@@ -18,6 +18,16 @@ ACTION_ACT, ACTION_SILENT, ACTION_HOLD, ACTION_REJECTED, ACTION_CORRECTED = (
     "행동", "침묵", "보류", "승인 거절", "정정")
 
 
+def _portable(line: str, out: Path) -> str:
+    """실행 기록은 제출물이 되므로 이 맥의 절대 경로(사용자 이름 포함)를 남기지 않는다.
+
+    출력 폴더는 <out>, 저장소는 <repo>, 홈 폴더는 ~ 로 바꾼다(json 문자열 안이라 경로 구분자는 그대로)."""
+    for real, alias in ((str(out.resolve()), "<out>"), (str(out), "<out>"),
+                        (str(Path(__file__).resolve().parents[1]), "<repo>"), (str(Path.home()), "~")):
+        line = line.replace(real, alias)
+    return line
+
+
 def _jsonable(obj):
     return json.loads(json.dumps(obj, ensure_ascii=False, default=lambda o: sorted(o) if isinstance(o, set) else str(o)))
 
@@ -78,7 +88,7 @@ def replay(scenario: Path, out: Path, *, gate_mode: str = "normal", model_mode: 
                     "rejection": world.state["rejections"].get(g.item_id),
                 }
                 rec = _jsonable(rec)
-                trace.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                trace.write(_portable(json.dumps(rec, ensure_ascii=False), out) + "\n")
                 records.append(rec)
                 log(_line(rec))
 

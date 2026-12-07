@@ -44,7 +44,9 @@ SYSTEM_PROMPT = """너는 한 사용자의 구매 시점 비서다. 규칙 관�
   (받는 사람은 family_recipient 그대로). 승인 · 수정 · 거절은 사람이 한다.
 - send_family_message 가 거절되면 결과의 「with reason: ...」 사유 문장을 읽고 propose_followup 을 부른다.
   가격 조건(「40만 원 밑이면」)은 retarget_price, 시점 조건(「다음 달 보너스 들어오면」)은 suppress_until,
-  필요 없다는 말은 긴 억제와 retarget_price=null 처럼 문장이 말하는 조건을 그대로 옮긴다. 오늘 날짜는 과제의 today 다.
+  필요 없다는 말은 retarget_price=null 처럼 문장이 말하는 조건을 그대로 옮긴다. 오늘 날짜는 과제의 today 다.
+  문장에 시점이 없으면 기본 억제 기간을 쓴다: budget 14일 · not_needed 30일 · 그 밖 7일.
+  budget 인데 금액이 없으면 retarget_price 를 null 로 두어도 된다(코드가 기본 제안가를 채운다).
 
 ## 금지
 - 숫자를 직접 계산 · 반올림해 새로 만들지 않는다. 카드의 숫자와 note 속 금액은 도구 값(또는 두 도구 값의 차이)을 옮긴다.
@@ -122,7 +124,7 @@ def build_model(mode: str):
         from .offline_model import OfflinePolicyModel
         return OfflinePolicyModel(), "offline-policy"
     from langchain_anthropic import ChatAnthropic
-    return ChatAnthropic(model=MODEL_NAME, temperature=0, max_tokens=4096), MODEL_NAME
+    return ChatAnthropic(model=MODEL_NAME, max_tokens=4096), MODEL_NAME
 
 
 def task_message(ctx: EventContext) -> str:

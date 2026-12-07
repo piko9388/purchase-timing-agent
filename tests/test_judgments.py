@@ -327,3 +327,20 @@ def test_offline_picks_on_time_seller(tmp_path, checks_on):
     card = recs[1]["card"]
     assert card["seller"] == "다라마켓" and card["arrive_on"] <= "2026-12-10"
     assert "4,000원" in card["tradeoff_note"] and card["history_note"]
+
+
+def test_budget_followup_without_target_gets_code_default():
+    """값 부담 사유인데 모델이 제안가를 비우면 코드가 기본 제안가(거절가 95%, 1만 원 내림)를 채운다.
+    실제 모델 실행(2026-12-07)에서 「너무 비싸요」에 제안가를 비워 395,000원에도 다시 알리지 못한 사례."""
+    from datetime import date, datetime
+    from purchase_agent.checks import followup_policy
+    now = datetime(2026, 12, 8, 9)
+    p = followup_policy({"reason_category": "budget", "retarget_price": None, "note": "값 부담"},
+                        date(2026, 12, 22), "너무 비싸요", 434000, now)
+    assert p["suggested_target"] == 410000 and p["target_filled_by_code"] is True
+    q = followup_policy({"reason_category": "not_needed", "retarget_price": None, "note": "필요 없음"},
+                        date(2027, 1, 7), "지금은 필요 없음", 434000, now)
+    assert q["suggested_target"] is None and q["target_filled_by_code"] is False
+    r = followup_policy({"reason_category": "budget", "retarget_price": 400000, "note": "40만 원"},
+                        date(2026, 12, 22), "40만 원 밑이면", 434000, now)
+    assert r["suggested_target"] == 400000 and r["target_filled_by_code"] is False
