@@ -83,7 +83,8 @@ def main() -> int:
         recs = [json.loads(x) for x in traces[-1].read_text(encoding="utf-8").splitlines()] if traces else []
         for e, r in zip(exp, recs):
             ev_total += 1
-            ev_match += int(e["final_action"] == r["final_action"])
+            allowed = e["final_action_in"] if "final_action_in" in e else [e.get("final_action")]
+            ev_match += int(r["final_action"] in allowed)
         ev_total += max(0, len(exp) - len(recs))
         rows.append({"scenario": d.name, "status": status, "detail": detail,
                      "events": len(exp), "seconds": round(time.time() - t0, 1)})

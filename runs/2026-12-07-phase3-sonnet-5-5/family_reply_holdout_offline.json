@@ -1,0 +1,324 @@
+{
+ "model": "offline",
+ "set": "holdout",
+ "phrases": 10,
+ "all_fields_match": 4,
+ "per_field": {
+  "decision": 7,
+  "until": 6,
+  "target": 9,
+  "need_by": 9
+ },
+ "model_proposed": 10,
+ "rows": [
+  {
+   "no": 1,
+   "text": "그 가격이면 괜찮아, 주문해",
+   "memo": "동의",
+   "decision": "agree",
+   "until": null,
+   "target": null,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "그대로 사도 된다는 동의로 읽었습니다.",
+   "want": {
+    "decision": [
+     "agree"
+    ],
+    "until": "none",
+    "target": "none",
+    "need_by": "none"
+   },
+   "score": {
+    "decision": true,
+    "until": true,
+    "target": true,
+    "need_by": true
+   },
+   "match": true
+  },
+  {
+   "no": 2,
+   "text": "응 사",
+   "memo": "짧은 동의",
+   "decision": "reject",
+   "until": "2026-12-15",
+   "target": null,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "「기타」 거절로 읽었습니다.",
+   "want": {
+    "decision": [
+     "agree"
+    ],
+    "until": "none",
+    "target": "none",
+    "need_by": "none"
+   },
+   "score": {
+    "decision": false,
+    "until": false,
+    "target": true,
+    "need_by": true
+   },
+   "match": false
+  },
+  {
+   "no": 3,
+   "text": "39만 원대로 내려오면 사도 돼",
+   "memo": "조건부 동의 39만 원대",
+   "decision": "conditional",
+   "until": null,
+   "target": 390000,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "390,000원 이하이면 사도 된다는 조건부 동의로 읽었습니다.",
+   "want": {
+    "decision": [
+     "conditional"
+    ],
+    "until": null,
+    "target": [
+     390000,
+     399999
+    ],
+    "need_by": "none"
+   },
+   "score": {
+    "decision": true,
+    "until": true,
+    "target": true,
+    "need_by": true
+   },
+   "match": true
+  },
+  {
+   "no": 4,
+   "text": "삼십구만 원 이하면 바로 질러",
+   "memo": "한글 숫자 조건 390,000원",
+   "decision": "reject",
+   "until": "2026-12-15",
+   "target": null,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "「기타」 거절로 읽었습니다.",
+   "want": {
+    "decision": [
+     "conditional"
+    ],
+    "until": null,
+    "target": [
+     380000,
+     390000
+    ],
+    "need_by": "none"
+   },
+   "score": {
+    "decision": false,
+    "until": true,
+    "target": false,
+    "need_by": true
+   },
+   "match": false
+  },
+  {
+   "no": 5,
+   "text": "연말 보너스 나오면 사자",
+   "memo": "연말 보너스 시점",
+   "decision": "reject",
+   "until": "2026-12-15",
+   "target": null,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "「기타」 거절로 읽었습니다.",
+   "want": {
+    "decision": [
+     "wait_until",
+     "reject"
+    ],
+    "until": [
+     "2026-12-20",
+     "2027-01-10"
+    ],
+    "target": "none",
+    "need_by": "none"
+   },
+   "score": {
+    "decision": true,
+    "until": false,
+    "target": true,
+    "need_by": true
+   },
+   "match": false
+  },
+  {
+   "no": 6,
+   "text": "다음 달 15일 지나서 얘기해",
+   "memo": "1월 15일 뒤",
+   "decision": "wait_until",
+   "until": "2027-01-01",
+   "target": null,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "다음 달로 읽었습니다.",
+   "want": {
+    "decision": [
+     "wait_until",
+     "reject"
+    ],
+    "until": [
+     "2027-01-15",
+     "2027-01-16"
+    ],
+    "target": "none",
+    "need_by": "none"
+   },
+   "score": {
+    "decision": true,
+    "until": false,
+    "target": true,
+    "need_by": true
+   },
+   "match": false
+  },
+  {
+   "no": 7,
+   "text": "주말에 같이 매장 가서 보고 정하자",
+   "memo": "이번 주말",
+   "decision": "reject",
+   "until": "2026-12-15",
+   "target": null,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "「기타」 거절로 읽었습니다.",
+   "want": {
+    "decision": [
+     "wait_until",
+     "reject"
+    ],
+    "until": [
+     "2026-12-12",
+     "2026-12-15"
+    ],
+    "target": "none",
+    "need_by": "none"
+   },
+   "score": {
+    "decision": true,
+    "until": true,
+    "target": true,
+    "need_by": true
+   },
+   "match": true
+  },
+  {
+   "no": 8,
+   "text": "애가 이제 태블릿 안 쓴대",
+   "memo": "필요 없음",
+   "decision": "reject",
+   "until": "2026-12-15",
+   "target": null,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "「기타」 거절로 읽었습니다.",
+   "want": {
+    "decision": [
+     "reject"
+    ],
+    "until": [
+     "2026-12-22",
+     "2027-03-08"
+    ],
+    "target": "none",
+    "need_by": "none"
+   },
+   "score": {
+    "decision": true,
+    "until": false,
+    "target": true,
+    "need_by": true
+   },
+   "match": false
+  },
+  {
+   "no": 9,
+   "text": "이 정도면 싸긴 한데 지금 돈이 없어",
+   "memo": "값은 인정 · 형편",
+   "decision": "reject",
+   "until": "2026-12-15",
+   "target": null,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "「기타」 거절로 읽었습니다.",
+   "want": {
+    "decision": [
+     "reject",
+     "wait_until"
+    ],
+    "until": [
+     "2026-12-15",
+     "2027-01-08"
+    ],
+    "target": null,
+    "need_by": "none"
+   },
+   "score": {
+    "decision": true,
+    "until": true,
+    "target": true,
+    "need_by": true
+   },
+   "match": true
+  },
+  {
+   "no": 10,
+   "text": "크리스마스 전에만 오면 돼",
+   "memo": "need_by 성탄 전",
+   "decision": "reject",
+   "until": "2026-12-15",
+   "target": null,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "「기타」 거절로 읽었습니다.",
+   "want": {
+    "decision": [
+     "conditional",
+     "agree"
+    ],
+    "until": null,
+    "target": null,
+    "need_by": [
+     "2026-12-24",
+     "2026-12-25"
+    ]
+   },
+   "score": {
+    "decision": false,
+    "until": true,
+    "target": true,
+    "need_by": false
+   },
+   "match": false
+  }
+ ]
+}

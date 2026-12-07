@@ -54,6 +54,22 @@ PHRASES = [
 ]
 
 
+# 대역 모델 규칙을 만들 때 보지 않은 문장(2026-12-07 본 세션이 따로 작성). 위 PHRASES 는 대역 모델 규칙을
+# 다듬는 데 쓰였으므로, 규칙 대 모델 비교는 이 세트로 한다(--set holdout).
+HOLDOUT = [
+    ("그 가격이면 괜찮아, 주문해", want(["agree"], NONE, NONE), "동의"),
+    ("응 사", want(["agree"], NONE, NONE), "짧은 동의"),
+    ("39만 원대로 내려오면 사도 돼", want(["conditional"], ANY, [390000, 399999]), "조건부 동의 39만 원대"),
+    ("삼십구만 원 이하면 바로 질러", want(["conditional"], ANY, [380000, 390000]), "한글 숫자 조건 390,000원"),
+    ("연말 보너스 나오면 사자", want(["wait_until", "reject"], ["2026-12-20", "2027-01-10"], NONE), "연말 보너스 시점"),
+    ("다음 달 15일 지나서 얘기해", want(["wait_until", "reject"], ["2027-01-15", "2027-01-16"], NONE), "1월 15일 뒤"),
+    ("주말에 같이 매장 가서 보고 정하자", want(["wait_until", "reject"], ["2026-12-12", "2026-12-15"], NONE), "이번 주말"),
+    ("애가 이제 태블릿 안 쓴대", want(["reject"], ["2026-12-22", "2027-03-08"], NONE), "필요 없음"),
+    ("이 정도면 싸긴 한데 지금 돈이 없어", want(["reject", "wait_until"], ["2026-12-15", "2027-01-08"], ANY), "값은 인정 · 형편"),
+    ("크리스마스 전에만 오면 돼", want(["conditional", "agree"], ANY, ANY, ["2026-12-24", "2026-12-25"]), "need_by 성탄 전"),
+]
+
+
 def _in(value, rule) -> bool:
     if rule is ANY:
         return True
@@ -76,13 +92,16 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", type=Path, default=None)
     ap.add_argument("--model", default="anthropic", choices=["anthropic", "offline"])
+    ap.add_argument("--set", default="tuned", choices=["tuned", "holdout"],
+                    help="tuned: 대역 규칙을 다듬은 13문장, holdout: 규칙이 보지 않은 문장")
     args = ap.parse_args()
+    phrases = PHRASES if args.set == "tuned" else HOLDOUT
     config.load_dotenv()
     out = args.out or Path(tempfile.mkdtemp(prefix="phrases-"))
     out.mkdir(parents=True, exist_ok=True)
 
     rows = []
-    for i, (text, spec, memo) in enumerate(PHRASES, 1):
+    for i, (text, spec, memo) in enumerate(phrases, 1):
         sc = out / f"scenario-{i:02d}"
         sc.mkdir(parents=True, exist_ok=True)
         reply = {"id": "e2", "at": "2026-12-08T20:00", "type": "family_reply", "item_id": "tab-x", "text": text}
@@ -111,7 +130,7 @@ def main() -> int:
     per_field = {k: sum(r["score"][k] for r in rows) for k in ("decision", "until", "target", "need_by")}
     ok = sum(r["match"] for r in rows)
     model_src = sum(r.get("source") == "model" for r in rows)
-    summary = {"model": config.MODEL_NAME if args.model == "anthropic" else "offline",
+    summary = {"model": config.MODEL_NAME if args.model == "anthropic" else "offline", "set": args.set,
                "phrases": len(rows), "all_fields_match": ok, "per_field": per_field,
                "model_proposed": model_src, "rows": rows}
     (out / "phrases_summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")

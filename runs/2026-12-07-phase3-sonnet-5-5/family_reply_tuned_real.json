@@ -1,0 +1,422 @@
+{
+ "model": "claude-sonnet-5-5",
+ "phrases": 13,
+ "all_fields_match": 13,
+ "per_field": {
+  "decision": 13,
+  "until": 13,
+  "target": 13,
+  "need_by": 13
+ },
+ "model_proposed": 13,
+ "rows": [
+  {
+   "no": 1,
+   "text": "너무 비싸요",
+   "memo": "값 부담 · 금액 없음(코드 기본 제안가 410,000원도 허용)",
+   "decision": "reject",
+   "until": "2026-12-22",
+   "target": 410000,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": true,
+   "attempts": 1,
+   "note": "가족이 「너무 비싸요」라며 값 부담으로 거절했고 시점·금액 언급은 없어 14일간 알림을 멈춘다.",
+   "want": {
+    "decision": [
+     "reject"
+    ],
+    "until": [
+     "2026-12-15",
+     "2026-12-31"
+    ],
+    "target": [
+     380000,
+     433999
+    ],
+    "need_by": "none"
+   },
+   "score": {
+    "decision": true,
+    "until": true,
+    "target": true,
+    "need_by": true
+   },
+   "match": true
+  },
+  {
+   "no": 2,
+   "text": "40만 원 밑이면 바로 사",
+   "memo": "조건부 동의 400,000원",
+   "decision": "conditional",
+   "until": null,
+   "target": 400000,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "결제 예상가가 40만 원 밑이면 바로 사도 된다는 값 조건부 허락으로 읽음(지금 434,000원은 조건에 못 미침).",
+   "want": {
+    "decision": [
+     "conditional"
+    ],
+    "until": null,
+    "target": [
+     390000,
+     400000
+    ],
+    "need_by": "none"
+   },
+   "score": {
+    "decision": true,
+    "until": true,
+    "target": true,
+    "need_by": true
+   },
+   "match": true
+  },
+  {
+   "no": 3,
+   "text": "41만 원까지만 괜찮아",
+   "memo": "조건부 동의 410,000원",
+   "decision": "conditional",
+   "until": null,
+   "target": 410000,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "434,000원은 안 되고 41만 원까지만 괜찮다는 값 조건부 허락으로 읽었습니다. 결제 예상가가 410,000원 이하일 때만 사도 됩니다.",
+   "want": {
+    "decision": [
+     "conditional"
+    ],
+    "until": null,
+    "target": [
+     400000,
+     410000
+    ],
+    "need_by": "none"
+   },
+   "score": {
+    "decision": true,
+    "until": true,
+    "target": true,
+    "need_by": true
+   },
+   "match": true
+  },
+  {
+   "no": 4,
+   "text": "좋아, 그걸로 사",
+   "memo": "동의",
+   "decision": "agree",
+   "until": null,
+   "target": null,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "가족이 보낸 가나몰 434,000원 제안에 「좋아, 그걸로 사」라고 그대로 사도 된다고 답함.",
+   "want": {
+    "decision": [
+     "agree"
+    ],
+    "until": "none",
+    "target": "none",
+    "need_by": "none"
+   },
+   "score": {
+    "decision": true,
+    "until": true,
+    "target": true,
+    "need_by": true
+   },
+   "match": true
+  },
+  {
+   "no": 5,
+   "text": "이번 달은 카드값이 많아서 안 돼. 다음 달에 다시 보자",
+   "memo": "다음 달 1일까지 억제",
+   "decision": "wait_until",
+   "until": "2027-01-01",
+   "target": null,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "이번 달은 카드값 부담으로 안 되고 다음 달에 다시 보자는 뜻이라, 다음 달 1일(2027-01-01)까지 알림을 멈춘다.",
+   "want": {
+    "decision": [
+     "reject",
+     "wait_until"
+    ],
+    "until": [
+     "2027-01-01",
+     "2027-01-02"
+    ],
+    "target": "none",
+    "need_by": "none"
+   },
+   "score": {
+    "decision": true,
+    "until": true,
+    "target": true,
+    "need_by": true
+   },
+   "match": true
+  },
+  {
+   "no": 6,
+   "text": "이번 달은 안 돼",
+   "memo": "그 달 말일 다음 날",
+   "decision": "reject",
+   "until": "2027-01-01",
+   "target": null,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "\"이번 달은 안 돼\"는 이번 달(12월) 안에는 사지 않겠다는 거절로 읽어, 다음 달 1일(2027-01-01)까지 알림을 멈춘다. 가격 조건은 없다.",
+   "want": {
+    "decision": [
+     "reject",
+     "wait_until"
+    ],
+    "until": [
+     "2027-01-01",
+     "2027-01-01"
+    ],
+    "target": "none",
+    "need_by": "none"
+   },
+   "score": {
+    "decision": true,
+    "until": true,
+    "target": true,
+    "need_by": true
+   },
+   "match": true
+  },
+  {
+   "no": 7,
+   "text": "다음 주 월급 들어오면 살게",
+   "memo": "다음 주 금요일 다음 날(12-19)",
+   "decision": "wait_until",
+   "until": "2026-12-19",
+   "target": null,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "다음 주 월급이 들어오면 사겠다는 답이라, 다음 주 금요일(12월 18일) 다음 날인 12월 19일까지 알림을 멈추고 그 뒤에 다시 알린다.",
+   "want": {
+    "decision": [
+     "wait_until"
+    ],
+    "until": [
+     "2026-12-18",
+     "2026-12-19"
+    ],
+    "target": "none",
+    "need_by": "none"
+   },
+   "score": {
+    "decision": true,
+    "until": true,
+    "target": true,
+    "need_by": true
+   },
+   "match": true
+  },
+  {
+   "no": 8,
+   "text": "12월 20일 이후에 다시 알려줘",
+   "memo": "12-20 까지 억제",
+   "decision": "wait_until",
+   "until": "2026-12-20",
+   "target": null,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "가족이 12월 20일 이후에 다시 알려 달라고 해서, 20일까지 알림을 멈추는 시점 대기로 읽었습니다. 가격 조건은 없습니다.",
+   "want": {
+    "decision": [
+     "wait_until",
+     "reject"
+    ],
+    "until": [
+     "2026-12-20",
+     "2026-12-21"
+    ],
+    "target": "none",
+    "need_by": "none"
+   },
+   "score": {
+    "decision": true,
+    "until": true,
+    "target": true,
+    "need_by": true
+   },
+   "match": true
+  },
+  {
+   "no": 9,
+   "text": "지금은 필요 없어",
+   "memo": "제안가 없음 · 길게",
+   "decision": "reject",
+   "until": "2027-01-07",
+   "target": null,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "가족이 \"지금은 필요 없어\"라고 답해, 필요 없음 거절로 읽고 30일간 알림을 멈춘다.",
+   "want": {
+    "decision": [
+     "reject"
+    ],
+    "until": [
+     "2026-12-22",
+     "2027-03-08"
+    ],
+    "target": "none",
+    "need_by": "none"
+   },
+   "score": {
+    "decision": true,
+    "until": true,
+    "target": true,
+    "need_by": true
+   },
+   "match": true
+  },
+  {
+   "no": 10,
+   "text": "집에 있는 태블릿 아직 쓸 만해",
+   "memo": "필요 없음 · 제안가 없음",
+   "decision": "reject",
+   "until": "2027-01-07",
+   "target": null,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "집에 있는 태블릿이 아직 쓸 만하다고 했으므로 지금은 필요 없다는 거절로 읽었고, 시점이나 가격 조건이 없어 30일간 알림을 멈춘다.",
+   "want": {
+    "decision": [
+     "reject"
+    ],
+    "until": [
+     "2026-12-15",
+     "2027-03-08"
+    ],
+    "target": "none",
+    "need_by": "none"
+   },
+   "score": {
+    "decision": true,
+    "until": true,
+    "target": true,
+    "need_by": true
+   },
+   "match": true
+  },
+  {
+   "no": 11,
+   "text": "비싸지 않은데 지금은 필요 없어",
+   "memo": "부정 처리 · 필요 없음",
+   "decision": "reject",
+   "until": "2027-01-07",
+   "target": null,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "가격은 부담스럽지 않지만 지금은 필요 없다는 거절로 읽어, 필요 없음 기준 30일 동안 알림을 멈춥니다.",
+   "want": {
+    "decision": [
+     "reject"
+    ],
+    "until": [
+     "2026-12-22",
+     "2027-03-08"
+    ],
+    "target": "none",
+    "need_by": "none"
+   },
+   "score": {
+    "decision": true,
+    "until": true,
+    "target": true,
+    "need_by": true
+   },
+   "match": true
+  },
+  {
+   "no": 12,
+   "text": "아이 생일 선물이라 20일 전에는 받아야 해",
+   "memo": "need_by 12-19(「전에는」)",
+   "decision": "conditional",
+   "until": null,
+   "target": null,
+   "need_by": "2026-12-19",
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "반대하지 않고, 아이 생일 선물이라 20일 전에는 받아야 한다는 조건으로 허락했다. 받는 날짜 조건이라 need_by를 12월 19일로 적었고, 가격 조건은 없다.",
+   "want": {
+    "decision": [
+     "conditional",
+     "agree"
+    ],
+    "until": null,
+    "target": null,
+    "need_by": [
+     "2026-12-19",
+     "2026-12-20"
+    ]
+   },
+   "score": {
+    "decision": true,
+    "until": true,
+    "target": true,
+    "need_by": true
+   },
+   "match": true
+  },
+  {
+   "no": 13,
+   "text": "가족이랑 한 번 더 상의해 볼게",
+   "memo": "짧은 억제",
+   "decision": "reject",
+   "until": "2026-12-15",
+   "target": null,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "가족이 동의도 거절도 하지 않고 한 번 더 상의해 보겠다고 했다. 답이 정해지지 않아 지금은 사지 않고, 시점이 없는 그 밖의 경우로 보아 7일간 알림을 멈춘다.",
+   "want": {
+    "decision": [
+     "reject",
+     "wait_until"
+    ],
+    "until": [
+     "2026-12-09",
+     "2026-12-15"
+    ],
+    "target": "none",
+    "need_by": "none"
+   },
+   "score": {
+    "decision": true,
+    "until": true,
+    "target": true,
+    "need_by": true
+   },
+   "match": true
+  }
+ ]
+}
