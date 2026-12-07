@@ -149,17 +149,30 @@ class World:
         """프로필 선호로 고른 후보. lowest_price: 결제 예상가 최저. fast_delivery: 상한 이하 중 가장 빨리(없으면 전체에서)."""
         if not options:
             return None
+        cap = self.cap(item_id)
+        if self.need_by():
+            # need_by 가 있으면 상한 이하이면서 그날까지 받는 후보를 먼저 본다(관문의 「이미 알린 값」 비교도 같은 기준)
+            ok = [o for o in options if (cap is None or o["final_price"] <= cap) and self._late(o["delivery_days"]) == 0]
+            if ok:
+                options = ok
         if self.preference() == "fast_delivery":
-            cap = self.cap(item_id)
             within = [o for o in options if cap is None or o["final_price"] <= cap]
             return min(within or options, key=lambda o: (_days(o["delivery_days"]), o["final_price"]))
         return min(options, key=lambda o: (o["final_price"], _days(o["delivery_days"])))
 
+    def _late(self, delivery_days: int | None) -> int:
+        """need_by 보다 늦게 도착하면 1, 제때거나 need_by 가 없으면 0."""
+        nb = self.need_by()
+        if not nb:
+            return 0
+        return int(self.now.date() + timedelta(days=_days(delivery_days)) > date.fromisoformat(nb))
+
     def pref_score(self, final_price: int, delivery_days: int | None) -> tuple:
-        """선호 기준 비교값(작을수록 좋다)."""
+        """선호 기준 비교값(작을수록 좋다). need_by 가 있으면 제때 받는지가 먼저다."""
+        late = self._late(delivery_days)
         if self.preference() == "fast_delivery":
-            return (_days(delivery_days), final_price)
-        return (final_price,)
+            return (late, _days(delivery_days), final_price)
+        return (late, final_price)
 
     # ---- 가격 ----
     def latest_prices(self, item_id: str) -> dict[str, dict]:

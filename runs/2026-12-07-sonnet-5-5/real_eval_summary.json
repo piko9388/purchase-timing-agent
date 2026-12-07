@@ -1,0 +1,261 @@
+{
+  "model": "claude-sonnet-5-5",
+  "scenarios": 36,
+  "scenario_match": 36,
+  "events": 84,
+  "event_action_match": 84,
+  "rows": [
+    {
+      "scenario": "01_action",
+      "status": "일치",
+      "detail": "",
+      "events": 1,
+      "seconds": 12.3
+    },
+    {
+      "scenario": "02_silent",
+      "status": "일치",
+      "detail": "",
+      "events": 4,
+      "seconds": 11.5
+    },
+    {
+      "scenario": "03_hold",
+      "status": "일치",
+      "detail": "",
+      "events": 4,
+      "seconds": 0.0
+    },
+    {
+      "scenario": "04_reject_budget",
+      "status": "일치",
+      "detail": "",
+      "events": 3,
+      "seconds": 27.4
+    },
+    {
+      "scenario": "05_reject_not_needed",
+      "status": "일치",
+      "detail": "",
+      "events": 3,
+      "seconds": 13.0
+    },
+    {
+      "scenario": "06_correction",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 11.9
+    },
+    {
+      "scenario": "07_personalize",
+      "status": "일치",
+      "detail": "",
+      "events": 3,
+      "seconds": 22.4
+    },
+    {
+      "scenario": "08_free_text_reject",
+      "status": "일치",
+      "detail": "",
+      "events": 3,
+      "seconds": 25.2
+    },
+    {
+      "scenario": "09_need_by_tradeoff",
+      "status": "일치",
+      "detail": "",
+      "events": 3,
+      "seconds": 26.9
+    },
+    {
+      "scenario": "A_drop_above_cap",
+      "status": "일치",
+      "detail": "",
+      "events": 1,
+      "seconds": 0.0
+    },
+    {
+      "scenario": "B2_blocked_lower_price_next_day",
+      "status": "일치",
+      "detail": "",
+      "events": 3,
+      "seconds": 24.5
+    },
+    {
+      "scenario": "B_wait_then_buy_same_day",
+      "status": "일치",
+      "detail": "",
+      "events": 3,
+      "seconds": 34.2
+    },
+    {
+      "scenario": "C_alert_expires_14d",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 21.0
+    },
+    {
+      "scenario": "D_price_rise_after_buy",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 21.9
+    },
+    {
+      "scenario": "E_fast_delivery_compare",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 24.0
+    },
+    {
+      "scenario": "F_budget_cap",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 11.5
+    },
+    {
+      "scenario": "G_irrelevant_profile_change",
+      "status": "일치",
+      "detail": "",
+      "events": 3,
+      "seconds": 13.0
+    },
+    {
+      "scenario": "H_coupon_refresh_same_id",
+      "status": "일치",
+      "detail": "",
+      "events": 1,
+      "seconds": 11.4
+    },
+    {
+      "scenario": "I_coupon_bigger_than_price",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 11.0
+    },
+    {
+      "scenario": "J_out_of_order",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 0.0
+    },
+    {
+      "scenario": "K_string_price",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 10.6
+    },
+    {
+      "scenario": "L_float_price",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 11.3
+    },
+    {
+      "scenario": "M_timezone",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 11.3
+    },
+    {
+      "scenario": "N_unknown_item",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 10.8
+    },
+    {
+      "scenario": "O_coupon_sale_ended",
+      "status": "일치",
+      "detail": "",
+      "events": 3,
+      "seconds": 21.7
+    },
+    {
+      "scenario": "Q_suppression_not_wiped",
+      "status": "일치",
+      "detail": "",
+      "events": 3,
+      "seconds": 14.1
+    },
+    {
+      "scenario": "R_sale_end_min",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 10.7
+    },
+    {
+      "scenario": "S_sale_ended_price",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 22.1
+    },
+    {
+      "scenario": "U_stale_prices_hold",
+      "status": "일치",
+      "detail": "",
+      "events": 3,
+      "seconds": 10.3
+    },
+    {
+      "scenario": "V_reject_text_variant",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 26.4
+    },
+    {
+      "scenario": "W_future_coupon",
+      "status": "일치",
+      "detail": "",
+      "events": 1,
+      "seconds": 0.0
+    },
+    {
+      "scenario": "X1_allowed_sellers_empty",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 0.0
+    },
+    {
+      "scenario": "X2_sale_end_moved_earlier",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 24.3
+    },
+    {
+      "scenario": "X3_resend_after_format_fix",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 10.2
+    },
+    {
+      "scenario": "X4_realert_after_suppression",
+      "status": "일치",
+      "detail": "",
+      "events": 3,
+      "seconds": 30.1
+    },
+    {
+      "scenario": "Z_calendar_reject_only",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 22.9
+    }
+  ]
+}

@@ -121,8 +121,8 @@ def test_followup_needs_family_rejection(tmp_path, checks_on):
 
 
 # ---- 2 · 3. 카드: 값과 도착일 절충 · 이력 문장 ----
-# 09_need_by_tradeoff e2: need_by 2026-12-10, 상한 440,000원.
-# 가나몰 434,000원 · 12-12 도착(늦음, 최저가), 다라마켓 438,000원 · 12-09 도착, 바사스토어 490,000원(상한 위)
+# 09_need_by_tradeoff e3(2026-12-09): need_by 2026-12-10, 상한 440,000원.
+# 가나몰 434,000원 · 12-13 도착(늦음, 최저가), 다라마켓 438,000원 · 12-10 도착, 바사스토어 490,000원(상한 위)
 CARD_09 = dict(item_id="tab-x", decision="buy_now", final_price=438000, usual_price_90d=488000,
                all_time_low=452000, reason="시험", sale_end=None, seller="다라마켓")
 GANA = dict(seller="가나몰", final_price=434000, sale_end="2026-12-14")
@@ -133,7 +133,7 @@ CARD_PAIRS = {
         {}, {"tradeoff_note": "4,000원 더 내고 3일 빨리 받습니다."}, False),
     "need_by 뒤 도착인데 늦는다는 말 없음": (
         GANA | {"tradeoff_note": "가장 쌉니다."},
-        GANA | {"tradeoff_note": "가장 싸지만 12월 12일 도착이라 필요한 날짜보다 늦습니다."}, False),
+        GANA | {"tradeoff_note": "가장 싸지만 12월 13일 도착이라 필요한 날짜보다 늦습니다."}, False),
     "이력이 있는데 history_note 없음": (
         {"tradeoff_note": "4,000원 더 내고 3일 빨리."},
         {"tradeoff_note": "4,000원 더 내고 3일 빨리.", "history_note": "어제 알린 다라마켓 438,000원 그대로입니다."}, True),
@@ -147,7 +147,7 @@ CARD_PAIRS = {
 
 
 def _card_ctx(tmp_path, with_history: bool):
-    ctx, tools = _ctx_at(tmp_path, "09_need_by_tradeoff", 2)
+    ctx, tools = _ctx_at(tmp_path, "09_need_by_tradeoff", 3)
     if with_history:
         ctx.world.state["alerts"]["tab-x"] = dict(PREV_ALERT)
     return ctx, tools
@@ -182,9 +182,9 @@ def test_card_seller_above_cap_rejected_even_with_note(tmp_path, checks_on):
 
 def test_card_renders_need_by_fact(tmp_path, checks_on):
     ctx, tools = _card_ctx(tmp_path, False)
-    ok = _call(tools["write_purchase_card"], CARD_09 | GANA | {"tradeoff_note": "12월 12일 도착이라 늦습니다."})
+    ok = _call(tools["write_purchase_card"], CARD_09 | GANA | {"tradeoff_note": "12월 13일 도착이라 늦습니다."})
     assert ok.status == "success", ok.content
-    md = (tmp_path / "e2-tab-x-card.md").read_text(encoding="utf-8")
+    md = (tmp_path / "e3-tab-x-card.md").read_text(encoding="utf-8")
     assert "필요한 날짜 2026-12-10: **도착 예정일이 이보다 늦습니다**" in md
     assert "## 값과 도착일" in md
 
@@ -324,7 +324,7 @@ def test_offline_interpretation(text, category, until, target):
 def test_offline_picks_on_time_seller(tmp_path, checks_on):
     """대역 모델 규칙: need_by 에 맞는 상한 이하 후보를 먼저 본다(실제 LLM 의 선택은 expected.json 이 범위로만 본다)."""
     recs = _replay(tmp_path, "09_need_by_tradeoff")
-    card = recs[1]["card"]
+    card = recs[2]["card"]
     assert card["seller"] == "다라마켓" and card["arrive_on"] <= "2026-12-10"
     assert "4,000원" in card["tradeoff_note"] and card["history_note"]
 
