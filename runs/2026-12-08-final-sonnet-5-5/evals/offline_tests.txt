@@ -9,3 +9,5 @@
 38 failed, 207 passed in 14.18s
 ## scripts/check_submission.py --selftest
 자가 시험: 21/21 PASS
+## PTA_STYLE_MEMORY=off
+10 failed, 235 passed in 26.73s
