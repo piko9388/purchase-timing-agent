@@ -1,0 +1,7 @@
+{"id": "e1", "at": "2026-12-08T09:00", "type": "coupon_observed", "item_id": "tab-x", "seller": "가나몰", "coupon_id": "ing-54e34240-coupon", "discount": 15000, "label": "가나몰 쿠폰(푸시)", "observed_at": "2026-12-08T09:00", "sale_end": "2026-12-14", "source": {"kind": "ingest", "text": "GANA몰 앱 전용 쿠폰 도착! 태블릿X 15,000원 할인 쿠폰, 12.14 마감"}}
+{"id": "e2", "at": "2026-12-08T20:00", "type": "family_reply", "item_id": "tab-x", "text": "40만 원 밑이면 바로 사"}
+{"id": "e3", "at": "2026-12-10T09:00", "type": "price_recorded", "item_id": "tab-x", "seller": "가나몰", "price": 455000, "status": "ok"}
+{"id": "e4", "at": "2026-12-11T09:00", "type": "price_recorded", "item_id": "tab-x", "seller": "가나몰", "price": 434000, "status": "ok"}
+{"id": "e5", "at": "2026-12-14T08:00", "type": "tick"}
+{"id": "e6", "at": "2026-12-14T12:00", "type": "purchased", "item_id": "tab-x", "seller": "가나몰", "price": 399000}
+{"id": "e7", "at": "2026-12-15T09:00", "type": "price_recorded", "item_id": "tab-x", "seller": "가나몰", "price": 445000, "status": "ok"}
