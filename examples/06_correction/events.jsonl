@@ -1,0 +1,2 @@
+{"id":"e1","at":"2026-12-10T09:00","type":"price_recorded","item_id":"tab-x","seller":"가나몰","price":469000,"status":"ok"}
+{"id":"e2","at":"2026-12-10T12:00","type":"coupon_observed","item_id":"tab-x","coupon_id":"obs-late","seller":"가나몰","discount":15000,"label":"가나몰 앱 쿠폰(늦게 입력)","observed_at":"2026-12-01T10:00","sale_end":"2026-12-20"}

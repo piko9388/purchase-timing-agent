@@ -1,0 +1,4 @@
+{"description": "쿠폰가 관찰로 쿠폰 · 카드 반영가가 목표가 아래로 내려감 → 구매 준비 한 장, .ics 와 가족 메시지 승인 후 outbox 에 남김",
+ "expected": [
+  {"event_id": "e1", "final_action": "행동", "decision": "buy_now", "seller": "가나몰", "final_price": 434000, "approved": ["register_sale_end_ics", "send_family_message"]}
+ ]}

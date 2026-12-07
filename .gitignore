@@ -1,0 +1,9 @@
+.venv/
+.env
+__pycache__/
+private/
+.DS_Store
+outbox/
+trace/
+state/
+.pytest_cache/

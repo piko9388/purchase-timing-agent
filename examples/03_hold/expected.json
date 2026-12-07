@@ -1,0 +1,7 @@
+{"description": "읽기 실패 · 0원 · 기준가 30% 미만 · 300% 초과는 측정 불가로 보류(판단 · 알림 없음)",
+ "expected": [
+  {"event_id": "e1", "final_action": "보류", "reason_contains": "읽기 실패"},
+  {"event_id": "e2", "final_action": "보류", "reason_contains": "0원"},
+  {"event_id": "e3", "final_action": "보류", "reason_contains": "30% 미만"},
+  {"event_id": "e4", "final_action": "보류", "reason_contains": "300% 초과"}
+ ]}

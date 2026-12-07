@@ -1,0 +1,6 @@
+{"description": "가족 메시지를 「예산 초과」로 거절 → 14일 억제 + 목표가 410,000원 제안. 그 아래로 내려오면 억제 중에도 다시 알림",
+ "expected": [
+  {"event_id": "e1", "final_action": "승인 거절", "decision": "buy_now", "seller": "가나몰", "final_price": 434000, "rejected": ["send_family_message"], "approved": ["register_sale_end_ics"], "suggested_target": 410000},
+  {"event_id": "e2", "final_action": "침묵", "reason_contains": "예산 초과"},
+  {"event_id": "e3", "final_action": "행동", "decision": "buy_now", "final_price": 410000}
+ ]}

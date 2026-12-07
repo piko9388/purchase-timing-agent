@@ -1,0 +1,6 @@
+{"description": "최저가 우선이면 가나몰(434,000원 · 4일). 선호를 「빨리 받기」로 바꾸면 같은 가격 자료에서 다라마켓(438,000원 · 1일)을 권함. 가족 메시지는 사람이 고친 문구로 남김",
+ "expected": [
+  {"event_id": "e1", "final_action": "행동", "decision": "buy_now", "seller": "가나몰", "final_price": 434000},
+  {"event_id": "e2", "final_action": "침묵", "reason_contains": "이미 알린 최저가"},
+  {"event_id": "e3", "final_action": "행동", "decision": "buy_now", "seller": "다라마켓", "final_price": 438000, "approved": ["register_sale_end_ics"], "edited": ["send_family_message"]}
+ ]}

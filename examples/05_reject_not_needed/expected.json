@@ -1,0 +1,6 @@
+{"description": "같은 사건을 「지금은 필요 없음」으로 거절 → 30일 억제, 목표가 제안 없음. 04 와 같은 가격에서도 계속 침묵",
+ "expected": [
+  {"event_id": "e1", "final_action": "승인 거절", "decision": "buy_now", "rejected": ["send_family_message"], "suggested_target": null},
+  {"event_id": "e2", "final_action": "침묵", "reason_contains": "지금은 필요 없음"},
+  {"event_id": "e3", "final_action": "침묵", "reason_contains": "지금은 필요 없음"}
+ ]}

@@ -1,0 +1,4 @@
+{"id":"e1","at":"2026-12-08T09:00","type":"price_recorded","item_id":"tab-x","seller":"다라마켓","price":null,"status":"read_failed","error":"페이지 구조 바뀜(합성)"}
+{"id":"e2","at":"2026-12-08T09:01","type":"price_recorded","item_id":"tab-x","seller":"가나몰","price":0,"status":"ok"}
+{"id":"e3","at":"2026-12-08T09:02","type":"price_recorded","item_id":"tab-x","seller":"바사스토어","price":120000,"status":"ok"}
+{"id":"e4","at":"2026-12-08T09:03","type":"price_recorded","item_id":"tab-x","seller":"가나몰","price":1800000,"status":"ok"}

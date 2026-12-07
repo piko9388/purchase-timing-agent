@@ -1,0 +1,2 @@
+{"default": {"type": "approve"},
+ "events": {"e3": {"send_family_message": {"type": "edit", "edited_action": {"name": "send_family_message", "args": {"recipient": "가족(배우자)", "message": "내일 받을 수 있는 다라마켓에서 사려고 해요. 438,000원이에요. 괜찮을까요?"}}}}}}

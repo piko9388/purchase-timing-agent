@@ -1,0 +1,8 @@
+{
+  "_note": "가상의 판매처 · 카드입니다. delivery_days 는 주문부터 받기까지 걸리는 날 수입니다.",
+  "sellers": {
+    "가나몰": {"delivery_days": 4, "card_offers": [{"card": "A카드", "percent": 5, "max_won": 20000}]},
+    "다라마켓": {"delivery_days": 1, "card_offers": [{"card": "B카드", "percent": 7, "max_won": 30000}]},
+    "바사스토어": {"delivery_days": 2, "card_offers": []}
+  }
+}
