@@ -1,0 +1,50 @@
+{
+ "item_id": "tab-x",
+ "decision": "buy_now",
+ "seller": "가나몰",
+ "final_price": 434000,
+ "usual_price_90d": 488000,
+ "all_time_low": 452000,
+ "reason": "가나몰 앱 쿠폰(15,000원)과 A카드 할인을 반영한 결제 예상가가 434,000원으로 상한 440,000원 이하입니다. 상한 이하 후보는 가나몰뿐이고, 90일 평소 결제가 465,000원보다 31,000원 낮습니다. 쿠폰은 2026-12-14까지입니다.",
+ "sale_end": "2026-12-14",
+ "suggested_target": null,
+ "correction_note": null,
+ "tradeoff_note": null,
+ "history_note": null,
+ "family_message": "가상 태블릿 X 11형 128GB를 가나몰에서 사려고 해요. 앱 쿠폰과 A카드 할인을 적용하면 결제가가 434,000원이에요. 최근 90일 평소 결제가 465,000원보다 31,000원 낮고, 쿠폰은 12월 14일까지예요. 이대로 사도 될까요?",
+ "steps": [
+  {
+   "step": "판매가",
+   "amount": 469000,
+   "after": 469000
+  },
+  {
+   "step": "쿠폰: 가나몰 앱 쿠폰",
+   "discount": 15000,
+   "after": 454000,
+   "coupon_id": "obs-1",
+   "obs_key": "obs-1@2026-12-08T08:40"
+  },
+  {
+   "step": "A카드 5% 할인(최대 20,000원)",
+   "discount": 20000,
+   "after": 434000
+  }
+ ],
+ "delivery_days": 4,
+ "arrive_on": "2026-12-12",
+ "need_by": null,
+ "coupons_used": [
+  "obs-1@2026-12-08T08:40"
+ ],
+ "mode": "normal",
+ "headline": "12-14 23:59 전 가나몰에서 A카드로 434,000원",
+ "todo": [
+  "가나몰 상품 페이지 열기: https://ganamall.example/p/tab-x",
+  "쿠폰 받기 — 가나몰 앱 쿠폰(-15,000원)",
+  "결제 카드 선택 — A카드 5% 할인(최대 20,000원)(-20,000원)",
+  "결제 — 최종 434,000원, 2026-12-14 23:59 전"
+ ],
+ "url": "https://ganamall.example/p/tab-x",
+ "family_status": "보냄(사용자 승인). 가족 답장을 기다립니다"
+}

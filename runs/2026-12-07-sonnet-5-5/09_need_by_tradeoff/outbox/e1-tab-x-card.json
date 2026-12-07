@@ -1,0 +1,31 @@
+{
+ "item_id": "tab-x",
+ "decision": "buy_now",
+ "seller": "다라마켓",
+ "final_price": 440000,
+ "usual_price_90d": 488000,
+ "all_time_low": 452000,
+ "reason": "다라마켓은 B카드 7% 할인을 반영한 결제 예상가가 440000원으로 지금 사기 상한(440000원)에 맞고, 상한 이하인 유일한 곳입니다. 90일 평소 결제가 465000원보다 25000원 낮고, 내일(2026-12-08) 도착해 필요한 날짜(2026-12-10)도 지킵니다.",
+ "sale_end": null,
+ "suggested_target": null,
+ "correction_note": null,
+ "tradeoff_note": "상한 이하 후보가 다라마켓뿐입니다. 가나몰은 결제가 449000원으로 상한을 넘고 2026-12-11에 도착해 필요한 날짜보다 늦습니다.",
+ "history_note": null,
+ "steps": [
+  {
+   "step": "판매가",
+   "amount": 470000,
+   "after": 470000
+  },
+  {
+   "step": "B카드 7% 할인(최대 30,000원)",
+   "discount": 30000,
+   "after": 440000
+  }
+ ],
+ "delivery_days": 1,
+ "arrive_on": "2026-12-08",
+ "need_by": "2026-12-10",
+ "coupons_used": [],
+ "mode": "normal"
+}

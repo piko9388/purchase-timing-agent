@@ -1,0 +1,40 @@
+{
+ "item_id": "tab-x",
+ "decision": "buy_now",
+ "seller": "가나몰",
+ "final_price": 395000,
+ "usual_price_90d": 488000,
+ "all_time_low": 430000,
+ "reason": "가나몰이 상한 440,000원 이하 후보 중 가장 싸고(앱 쿠폰·A카드 반영 결제 예상가 395,000원), 성향도 최저가 우선이라 맞습니다. 90일 평소 결제가 465,000원보다 70,000원 낮고, 판매가 430,000원도 오늘 기록된 90일 판매가 최저입니다. 쿠폰과 세일은 2026-12-14에 끝납니다.",
+ "sale_end": "2026-12-14",
+ "suggested_target": null,
+ "correction_note": null,
+ "tradeoff_note": null,
+ "history_note": "지난 12-08 알림(434,000원)보다 39,000원 낮아졌습니다. 가족이 \"40만 원 밑이면 바로 사\"라며 정한 제안가 400,000원보다도 5,000원 낮아, 억제를 풀고 다시 알립니다.",
+ "steps": [
+  {
+   "step": "판매가",
+   "amount": 430000,
+   "after": 430000
+  },
+  {
+   "step": "쿠폰: 가나몰 앱 쿠폰",
+   "discount": 15000,
+   "after": 415000,
+   "coupon_id": "obs-1",
+   "obs_key": "obs-1@2026-12-08T08:40"
+  },
+  {
+   "step": "A카드 5% 할인(최대 20,000원)",
+   "discount": 20000,
+   "after": 395000
+  }
+ ],
+ "delivery_days": 4,
+ "arrive_on": "2026-12-16",
+ "need_by": null,
+ "coupons_used": [
+  "obs-1@2026-12-08T08:40"
+ ],
+ "mode": "normal"
+}

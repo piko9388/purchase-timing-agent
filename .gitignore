@@ -3,7 +3,7 @@
 __pycache__/
 private/
 .DS_Store
-outbox/
-trace/
-state/
+/outbox/
+/trace/
+/state/
 .pytest_cache/

@@ -1,0 +1,5 @@
+{"description": "(GPT 최종 검증 1회차) 쿠폰 할인 500,000원으로 결제 예상가가 0원 이하 → 측정 불가 보류. 할인을 15,000원으로 고쳐 같은 id 로 다시 보내면 받아야 함(형식 오류 재전송 X3 와 같은 규칙). 469,000 - 15,000 - 20,000 = 434,000원",
+ "expected": [
+  {"event_id": "e1", "final_action": "보류", "reason_contains": "측정 불가"},
+  {"event_id": "e1", "final_action": "행동", "decision": "buy_now", "seller": "가나몰", "final_price": 434000}
+ ]}

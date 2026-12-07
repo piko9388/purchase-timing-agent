@@ -1,0 +1,40 @@
+{
+ "item_id": "tab-x",
+ "decision": "buy_now",
+ "seller": "가나몰",
+ "final_price": 434000,
+ "usual_price_90d": 488000,
+ "all_time_low": 452000,
+ "reason": "가나몰 앱 쿠폰(15,000원)과 A카드 할인을 반영한 결제 예상가가 434,000원으로, 지금 사기 상한 440,000원 이하인 유일한 후보입니다. 90일 평소 결제가 465,000원보다 31,000원 낮고, 값 우선 성향에도 맞습니다. 쿠폰은 2026-12-14까지입니다.",
+ "sale_end": "2026-12-14",
+ "suggested_target": null,
+ "correction_note": null,
+ "tradeoff_note": "다라마켓은 하루 만에(12-09) 도착하지만 상한을 넘습니다. 가나몰은 12-12 도착이며 필요한 날짜 조건은 없습니다.",
+ "history_note": null,
+ "steps": [
+  {
+   "step": "판매가",
+   "amount": 469000,
+   "after": 469000
+  },
+  {
+   "step": "쿠폰: 가나몰 앱 쿠폰",
+   "discount": 15000,
+   "after": 454000,
+   "coupon_id": "obs-1",
+   "obs_key": "obs-1@2026-12-08T08:40"
+  },
+  {
+   "step": "A카드 5% 할인(최대 20,000원)",
+   "discount": 20000,
+   "after": 434000
+  }
+ ],
+ "delivery_days": 4,
+ "arrive_on": "2026-12-12",
+ "need_by": null,
+ "coupons_used": [
+  "obs-1@2026-12-08T08:40"
+ ],
+ "mode": "normal"
+}

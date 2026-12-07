@@ -184,6 +184,13 @@ def _undo(world: World, event: dict) -> None:
         world.coupons.pop()
 
 
+def _unsee(world: World, event: dict) -> None:
+    """측정 불가로 보류해 자료에 반영하지 않은 이벤트는 「처리함」에서 뺀다(고쳐서 같은 id 로 다시 보내면 받는다)."""
+    seen = world.state.get("seen_event_ids", [])
+    if seen and seen[-1] == event["id"]:
+        seen.pop()
+
+
 def _insane_final(world: World, item_id: str) -> str | None:
     """쿠폰 · 할인 반영 뒤 결제 예상가가 0원 이하이거나 기준가 30% 미만이면 사유."""
     ref = world.items[item_id].get("reference_price")
@@ -538,6 +545,7 @@ def run_gate(event: dict, world: World, mode: str = "normal") -> list[GateResult
 
     if kind == "price_recorded":
         if bad := _invalid_price_reason(world, event):
+            _unsee(world, event)
             return _hold(item_id, bad)
         last = world.latest_prices(item_id).get(event["seller"])
         unchanged = None
@@ -546,6 +554,7 @@ def run_gate(event: dict, world: World, mode: str = "normal") -> list[GateResult
         _apply(world, event)
         if bad := _insane_final(world, item_id):
             _undo(world, event)
+            _unsee(world, event)
             return _hold(item_id, bad)
         return [_downstream(world, item_id, decision_key(item_id, "buy_now", day), kind="price",
                             price_unchanged=unchanged)]
@@ -560,6 +569,7 @@ def run_gate(event: dict, world: World, mode: str = "normal") -> list[GateResult
             excluded_coupons=world.stale_obs_keys(), kind="coupon")]
     if bad := _insane_final(world, item_id):
         _undo(world, event)
+        _unsee(world, event)
         return _hold(item_id, bad, "coupon")
     return [_downstream(world, item_id, decision_key(item_id, "buy_now", day), kind="coupon")]
 

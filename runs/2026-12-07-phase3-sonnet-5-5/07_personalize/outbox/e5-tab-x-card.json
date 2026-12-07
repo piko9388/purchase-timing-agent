@@ -1,0 +1,40 @@
+{
+ "item_id": "tab-x",
+ "decision": "buy_now",
+ "seller": "다라마켓",
+ "final_price": 432000,
+ "usual_price_90d": 487500,
+ "all_time_low": 452000,
+ "reason": "다라마켓은 B카드 할인을 반영한 결제 예상가가 432,000원으로 상한 440,000원 이하 후보 중 가장 싸고, 내일(12월 10일) 도착해 빨리 받기 성향에도 맞습니다. 90일 평소 결제가 464,500원보다 낮은 값입니다. 세일은 12월 11일까지입니다.",
+ "sale_end": "2026-12-11",
+ "suggested_target": null,
+ "correction_note": null,
+ "tradeoff_note": "가나몰(434,000원)보다 2,000원 싸면서 3일 빨리 도착해 값과 도착일 모두 다라마켓이 낫습니다.",
+ "history_note": "지난번 알림과 가족 동의는 다라마켓 438,000원이었고, 오늘은 같은 판매처에서 그보다 6,000원 낮은 432,000원이라 가족에게 다시 묻지 않습니다.",
+ "family_message": null,
+ "steps": [
+  {
+   "step": "판매가",
+   "amount": 462000,
+   "after": 462000
+  },
+  {
+   "step": "B카드 7% 할인(최대 30,000원)",
+   "discount": 30000,
+   "after": 432000
+  }
+ ],
+ "delivery_days": 1,
+ "arrive_on": "2026-12-10",
+ "need_by": null,
+ "coupons_used": [],
+ "mode": "consented",
+ "headline": "12-11 23:59 전 다라마켓에서 B카드로 432,000원",
+ "todo": [
+  "다라마켓 상품 페이지 열기: https://daramarket.example/goods/tab-x",
+  "결제 카드 선택 — B카드 7% 할인(최대 30,000원)(-30,000원)",
+  "결제 — 최종 432,000원, 2026-12-11 23:59 전"
+ ],
+ "url": "https://daramarket.example/goods/tab-x",
+ "consent_note": "가족 동의받은 값(438,000원)보다 6,000원 낮음: 가족에게 다시 묻지 않고 사용자에게만 알림"
+}
