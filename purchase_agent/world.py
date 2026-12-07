@@ -188,12 +188,14 @@ class World:
         daily_min: dict[date, int] = {}
         daily_card_min: dict[date, int] = {}
         all_time_low = None
+        low_90d = None
         for rec in self.prices:
             if rec["item_id"] != item_id or rec["at"] > self.now:
                 continue
             if all_time_low is None or rec["price"] < all_time_low["price"]:
                 all_time_low = rec
             if rec["at"] >= start:
+                low_90d = rec["price"] if low_90d is None else min(low_90d, rec["price"])
                 d = rec["at"].date()
                 daily_min[d] = min(daily_min.get(d, rec["price"]), rec["price"])
                 card = self._card_discount(rec["seller"], rec["price"])
@@ -217,6 +219,7 @@ class World:
             "all_time_low": all_time_low["price"] if all_time_low else None,
             "all_time_low_date": all_time_low["at"].date().isoformat() if all_time_low else None,
             "all_time_low_seller": all_time_low["seller"] if all_time_low else None,
+            "low_90d": low_90d,
             "current_prices": {
                 s: {"price": r["price"], "at": fmt_time(r["at"]),
                     "age_days": round((self.now - r["at"]).total_seconds() / 86400, 1),
@@ -297,11 +300,14 @@ class World:
                 price -= disc
                 steps.append({"step": f"{offer['card']} {offer['percent']}% 할인(최대 {offer['max_won']:,}원)",
                               "discount": disc, "after": price})
+            delivery = self.sellers.get(seller, {}).get("delivery_days")
             options.append({
                 "seller": seller,
                 "list_price": rec["price"],
                 "final_price": price,
-                "delivery_days": self.sellers.get(seller, {}).get("delivery_days"),
+                "delivery_days": delivery,
+                # 오늘 주문하면 받는 날(오늘 + 배송일). 값과 배송일 절충 판단의 근거
+                "arrive_on": self.arrive_on(delivery),
                 "steps": steps,
                 "coupons_used": used,
                 # 판매가 세일 종료와 쿠폰 종료 중 이른 날
@@ -309,6 +315,13 @@ class World:
                 "price_at": fmt_time(rec["at"]),
             })
         return options, dropped
+
+    def arrive_on(self, delivery_days: int | None) -> str | None:
+        return None if delivery_days is None else (self.now.date() + timedelta(days=delivery_days)).isoformat()
+
+    def need_by(self) -> str | None:
+        """프로필의 필요한 날짜(YYYY-MM-DD). 없으면 None."""
+        return self.profile.get("need_by") or None
 
     def checkout_options(self, item_id: str, excluded: set[str]) -> list[dict]:
         return self.candidate_view(item_id, excluded)[0]

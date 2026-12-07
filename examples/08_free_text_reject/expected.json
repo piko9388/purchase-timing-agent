@@ -1,0 +1,6 @@
+{"description": "가족이 자유 문장(「다음 달 보너스 들어오면 살게. 그 전에 40만 원 밑으로 떨어지면 바로 사」)으로 거절 → 모델이 propose_followup 으로 억제 종료일 · 제안 목표가를 제안하고 코드가 범위를 확인 → 그 조건에 닿은 e3 에서 다시 알림. 기대값은 코드가 보장하는 것(최종 행동 · 억제 종료일 범위 · 허용 판매처 · history_note 존재)만 적음. e3 의 재알림은 모델이 40만 원 근처의 제안 목표가를 냈을 때의 결과이고, 대체 경로(classify_rejection: 기타 7일 · 목표가 없음)라면 침묵이 됨",
+ "expected": [
+  {"event_id": "e1", "final_action": "승인 거절", "decision": "buy_now", "rejected": ["send_family_message"], "rejection_until_range": ["2026-12-09", "2027-03-08"], "rejection_target_below": 434000},
+  {"event_id": "e2", "final_action": "침묵", "reason_contains": "재알림 억제"},
+  {"event_id": "e3", "final_action": "행동", "decision": "buy_now", "seller_in": ["가나몰"], "notes_present": ["history_note"]}
+ ]}

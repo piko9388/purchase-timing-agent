@@ -16,8 +16,8 @@ SCENARIOS = scenario_dirs(EXAMPLES)
 
 
 def test_inventory_not_empty():
-    """대조 대상이 0 이면 실패: 시나리오 6개 이상, 시나리오마다 기대값이 이벤트 수만큼."""
-    actions = check_inventory(SCENARIOS, 6)
+    """대조 대상이 0 이면 실패: 시나리오 9개 이상, 시나리오마다 기대값이 이벤트 수만큼."""
+    actions = check_inventory(SCENARIOS, 9)
     assert {"행동", "침묵", "보류", "승인 거절", "정정"} <= actions
 
 

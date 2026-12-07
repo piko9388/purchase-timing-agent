@@ -21,6 +21,11 @@ LOCAL_TZ = "Asia/Seoul"  # 현지 시각의 시간대(.ics DTSTAMP 를 UTC 로 �
 
 GATE_MODES = ("normal", "off", "block_all")
 
+# 모델이 제안하는 후속 조건(propose_followup)의 허용 범위
+FOLLOWUP_MIN_DAYS, FOLLOWUP_MAX_DAYS = 1, 90  # 억제 기간
+RETARGET_FLOOR_RATIO = 0.70  # 제안 목표가 하한 = 90일 판매가 최저 × 이 비율
+NOTE_MAX_CHARS = 300  # 모델이 쓰는 note 한 칸의 최대 글자 수
+
 
 def load_dotenv(path: Path | None = None) -> None:
     """저장소의 .env 가 있으면 값을 환경 변수로 올린다. 값은 출력하지 않는다.
@@ -65,6 +70,17 @@ def gate_mode() -> str:
     if mode not in GATE_MODES:
         raise ValueError(f"관문 모드는 {GATE_MODES} 중 하나여야 합니다: {mode}")
     return mode
+
+
+def judgment_checks() -> bool:
+    """모델 판단 세 가지(후속 조건 · 값과 배송일 절충 · 이력 문장)의 코드 검증을 켤지.
+
+    시험의 결함본 전용: PTA_JUDGMENT_CHECKS=off 이면 검증을 끈다(검증 시험이 실패해야 함).
+    """
+    value = os.environ.get("PTA_JUDGMENT_CHECKS", "on")
+    if value not in ("on", "off"):
+        raise ValueError(f"PTA_JUDGMENT_CHECKS 는 on · off 중 하나여야 합니다: {value}")
+    return value == "on"
 
 
 def model_mode(cli_value: str | None = None) -> str:

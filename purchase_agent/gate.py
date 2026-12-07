@@ -18,7 +18,7 @@ from .world import World, fmt_time, obs_key, parse_date, parse_time, won
 
 EVENT_TYPES = ("price_recorded", "coupon_observed", "profile_changed")
 # 판단에 쓰는 프로필 값. 이 밖의 값(user 등)만 바뀐 profile_changed 는 침묵한다.
-DECISION_KEYS = ("preference", "budget_max", "cards", "allowed_sellers", "family_recipient")
+DECISION_KEYS = ("preference", "budget_max", "cards", "allowed_sellers", "family_recipient", "need_by")
 PREFERENCES = ("lowest_price", "fast_delivery")
 
 
@@ -74,6 +74,11 @@ def validate_payload(event: dict, world: World) -> str | None:
         if "budget_max" in changes and changes["budget_max"] is not None and (
                 not _is_int(changes["budget_max"]) or changes["budget_max"] <= 0):
             return f"입력 오류: budget_max 는 양의 정수 또는 null({changes['budget_max']!r})"
+        if "need_by" in changes and changes["need_by"] is not None:
+            try:
+                parse_date(changes["need_by"])
+            except ValueError as e:
+                return f"입력 오류: need_by — {e}"
         for k in ("cards", "allowed_sellers"):
             if k in changes and not (isinstance(changes[k], list) and all(isinstance(x, str) for x in changes[k])):
                 return f"입력 오류: {k} 는 문자열 목록"
@@ -236,7 +241,8 @@ def _downstream(world: World, item_id: str, key: str, *, kind: str,
             notes["suppression_lifted"] = f"제안 목표가 {won(target)} 이하({won(pref['final_price'])})"
         else:
             return res("silent", [
-                f"거절 사유 「{rej['reason']}」로 {rej['until'][:10]}까지 재알림 억제"
+                f"거절 사유 「{rej['reason']}」({rej.get('category_label', '-')}, {_policy_source(rej)})로 "
+                f"{rej['until']} 전까지 재알림 억제"
                 + (f"(제안 목표가 {won(target)}, 현재 {won(pref['final_price'])})" if target else "")])
 
     prev = active_alert(world, item_id)
@@ -280,6 +286,10 @@ def _downstream(world: World, item_id: str, key: str, *, kind: str,
     if "suppression_lifted" in notes:
         reason += f" · 억제 해제: {notes['suppression_lifted']}"
     return res("pass", [reason], alert_key=key)
+
+
+def _policy_source(rej: dict) -> str:
+    return "모델 제안" if rej.get("source") == "model" else "코드 규칙"
 
 
 def _hold(item_id, reason: str, kind: str = "price") -> list[GateResult]:
@@ -375,8 +385,9 @@ def run_gate(event: dict, world: World, mode: str = "normal") -> list[GateResult
     return [_downstream(world, item_id, decision_key(item_id, "buy_now", day), kind="coupon")]
 
 
-# ---- 거절 사유 → 재알림 억제 기간 · 목표가 제안 ----
-# 2단계에서 classify_rejection 하나만 LLM 해석으로 바꾼다.
+# ---- 거절 사유 → 재알림 억제 기간 · 목표가 제안(대체 경로) ----
+# 2단계부터 거절 사유는 모델이 propose_followup 으로 해석해 제안하고(checks.py 가 검증),
+# 아래 문자열 규칙은 모델이 부르지 않았거나 제안이 검증에 실패했을 때만 쓰는 대체 경로다.
 REJECTION_CATEGORIES = {
     # 분류: (사람이 읽는 이름, 이 말이 들어 있으면, 억제 일수, 목표가 제안 방식)
     "budget": ("예산 초과", ("예산 초과", "예산초과", "예산을 초과", "예산을 넘", "예산 넘", "비싸", "가격 부담"), 14, "lower"),
@@ -427,4 +438,6 @@ def rejection_policy(reason: str, rejected_price: int, now) -> dict:
         "suppress_days": days,
         "rejected_price": rejected_price,
         "suggested_target": target,
+        "source": "fallback",
+        "note": None,
     }

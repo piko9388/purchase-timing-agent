@@ -1,0 +1,2 @@
+{"id":"e1","at":"2026-12-07T10:00","type":"price_recorded","item_id":"tab-x","seller":"다라마켓","price":468000,"status":"ok"}
+{"id":"e2","at":"2026-12-08T09:00","type":"coupon_observed","item_id":"tab-x","coupon_id":"obs-1","seller":"가나몰","discount":15000,"label":"가나몰 앱 쿠폰","observed_at":"2026-12-08T08:40","sale_end":"2026-12-14"}

@@ -1,0 +1,5 @@
+{"description": "필요한 날짜(need_by 2026-12-10)가 있는 사용자. e2 에서 가나몰이 434,000원으로 가장 싸지만 12-12 도착이고, 다라마켓은 438,000원 · 12-09 도착. 모델은 상한 이하 후보 중에서 값과 도착일을 저울질해 고르고 tradeoff_note 에 이유를 씀. 기대값은 코드가 보장하는 것(판매처가 상한 이하 허용 후보 안, tradeoff_note · history_note 존재)만 적음. 최저가가 아닌 곳을 고르든, need_by 뒤 도착하는 곳을 고르든 코드가 tradeoff_note 를 요구함",
+ "expected": [
+  {"event_id": "e1", "final_action": "행동", "decision": "buy_now", "seller_in": ["다라마켓"]},
+  {"event_id": "e2", "final_action": "행동", "decision": "buy_now", "seller_in": ["가나몰", "다라마켓"], "notes_present": ["tradeoff_note", "history_note"]}
+ ]}

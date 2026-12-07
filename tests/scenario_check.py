@@ -77,6 +77,17 @@ def check_scenario(scenario: Path, tmp_path: Path) -> dict:
             assert rej is not None and rej["suppress_days"] == e["suppress_days"], f"{where}: {rej}"
         if e.get("no_rejection"):
             assert rej is None, f"{where}: 억제 기록이 생김 {rej}"
+        # 모델 판단은 문장이 아니라 코드가 보장하는 범위만 대조한다
+        if "rejection_until_range" in e:
+            lo, hi = e["rejection_until_range"]
+            assert rej is not None and lo <= rej["until"][:10] <= hi, f"{where}: 억제 종료 {rej and rej['until']}"
+        if "rejection_target_below" in e:
+            t = rej and rej["suggested_target"]
+            assert t is None or 0 < t < e["rejection_target_below"], f"{where}: 제안 목표가 {t}"
+        if "seller_in" in e:
+            assert card.get("seller") in e["seller_in"], f"{where}: 판매처 {card.get('seller')}"
+        for key in e.get("notes_present", []):
+            assert (card.get(key) or "").strip(), f"{where}: 카드에 {key} 가 비었습니다"
         names = {p.name for p in outbox.iterdir()} if outbox.exists() else set()
         for n in e.get("outbox_has", []):
             assert n in names, f"{where}: outbox 에 {n} 없음({sorted(names)})"

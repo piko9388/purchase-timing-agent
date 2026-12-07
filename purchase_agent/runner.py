@@ -60,7 +60,7 @@ def replay(scenario: Path, out: Path, *, gate_mode: str = "normal", model_mode: 
                     "gate": g.as_dict(gate_mode),
                     "evidence": {}, "tool_calls": [], "approvals": [],
                     "model": None, "card": None, "outbox": [],
-                    "thread_id": None, "pending_interrupts": 0,
+                    "thread_id": None, "pending_interrupts": 0, "followup": None,
                 }
                 if g.verdict == "hold":
                     rec |= {"final_action": ACTION_HOLD, "reason": "; ".join(g.reasons)}
@@ -93,7 +93,8 @@ def _judge(world: World, g, event: dict, outbox: Path, model_mode: str, thread_i
     res = run_agent(ctx, model_mode, preset_decisions(world.approvals, event["id"]), thread_id=thread_id)
     base = {"evidence": ctx.evidence, "tool_calls": res["tool_calls"], "approvals": res["approvals"],
             "model": res["model"], "agent_summary": res["final_text"],
-            "thread_id": res.get("thread_id", thread_id), "pending_interrupts": res.get("pending_interrupts", 0)}
+            "thread_id": res.get("thread_id", thread_id), "pending_interrupts": res.get("pending_interrupts", 0),
+            "followup": None}
     card = ctx.card
     if card is None:
         return base | {"final_action": ACTION_HOLD, "reason": "판단 결과 카드 없음: " + res["final_text"],
@@ -136,21 +137,26 @@ def _judge(world: World, g, event: dict, outbox: Path, model_mode: str, thread_i
     if family_rejected:
         # 구매 의사(가족 메시지) 거절만 재알림 억제 정책을 만든다
         why = family_rejected[0].get("message") or "사유 없음"
-        policy = rejection_policy(why, card["final_price"], world.now)
+        policy, followup = _followup(ctx, res, why, card["final_price"], world)
+        base["followup"] = followup
         state["rejections"][item_id] = policy
         note = outbox / f"{ctx.file_stem()}-rejection.md"
         outbox.mkdir(parents=True, exist_ok=True)
         lines = [f"# 승인 거절 기록 — {item_id}", "",
                  f"- 거절한 행동: {', '.join(a['tool'] for a in rejected)}",
                  f"- 사유: {why} (분류: {policy['category_label']})",
-                 f"- 재알림 억제: {policy['suppress_days']}일({policy['until'][:10]}까지)"]
+                 f"- 후속 조건을 정한 곳: {followup['label']}",
+                 f"- 재알림 억제: {policy['suppress_days']}일({policy['until']} 전까지)"]
+        if policy.get("note"):
+            lines.append(f"- 모델이 읽은 사유: {policy['note']}")
         if policy["suggested_target"]:
             lines.append(f"- 제안 목표가: {won(policy['suggested_target'])} — 억제 중이라도 이 값 이하가 되면 다시 알립니다")
         else:
             lines.append("- 목표가 제안 없음 — 억제 기간이 끝날 때까지 알리지 않습니다")
         note.write_text("\n".join(lines) + "\n", encoding="utf-8")
         ctx.written.append(str(note))
-        reasons.append(f"거절 사유 「{why}」({policy['category_label']}): {policy['suppress_days']}일 억제"
+        reasons.append(f"거절 사유 「{why}」({policy['category_label']}, {followup['label']}): "
+                       f"{policy['suppress_days']}일 억제({policy['until']} 전까지)"
                        + (f", 제안 목표가 {won(policy['suggested_target'])}" if policy["suggested_target"] else ""))
         action = ACTION_CORRECTED if g.mode == "correction" else ACTION_REJECTED
     elif family and g.mode == "normal":
@@ -159,6 +165,22 @@ def _judge(world: World, g, event: dict, outbox: Path, model_mode: str, thread_i
 
     return base | {"final_action": action, "decision": card["decision"], "card": card,
                    "reason": " / ".join(reasons), "outbox": ctx.written}
+
+
+def _followup(ctx: EventContext, res: dict, why: str, rejected_price: int, world: World) -> tuple[dict, dict]:
+    """가족 거절 뒤 억제 정책: 검증을 통과한 모델 제안(propose_followup)을 쓰고, 없으면 classify_rejection 으로 대체한다."""
+    attempts = [t for t in res["tool_calls"] if t["name"] == "propose_followup"]
+    errors = [t["result"] for t in attempts if t["status"] == "error"]
+    info = {"attempts": len(attempts), "errors": errors, "nudged": res.get("followup_nudged", False)}
+    if ctx.followup is not None:
+        return ctx.followup, info | {"source": "model", "label": "모델 제안 · 코드 검증 통과"}
+    if attempts:
+        why_fallback = "propose_followup 이 검증에 실패함: " + (errors[-1] if errors else "결과 없음")
+    else:
+        why_fallback = "모델이 propose_followup 을 부르지 않음" + ("(재촉 뒤에도)" if info["nudged"] else "")
+    policy = rejection_policy(why, rejected_price, world.now) | {"fallback_reason": why_fallback}
+    return policy, info | {"source": "fallback", "label": f"대체됨(classify_rejection) — {why_fallback}",
+                           "fallback_reason": why_fallback}
 
 
 def _line(rec: dict) -> str:

@@ -1,0 +1,3 @@
+{"default": {"type": "approve"},
+ "events": {"e1": {"register_sale_end_ics": {"type": "approve"},
+                   "send_family_message": {"type": "reject", "message": "다음 달 보너스 들어오면 살게. 그 전에 40만 원 밑으로 떨어지면 바로 사"}}}}

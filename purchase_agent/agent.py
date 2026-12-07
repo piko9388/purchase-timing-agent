@@ -15,18 +15,52 @@ from langgraph.types import Command
 from .config import MODEL_NAME
 from .tools import APPROVAL_TOOLS, EventContext, approval_problem, make_tools
 
-SYSTEM_PROMPT = """너는 사용자의 구매 시점 비서다. 규칙 관문을 통과한 가격 · 쿠폰 · 프로필 변화 한 건을 받아 「지금 살까 / 기다릴까」 구매 준비 한 장을 쓴다.
+SYSTEM_PROMPT = """너는 한 사용자의 구매 시점 비서다. 규칙 관문(코드)이 「알릴 만하다」고 넘긴 가격 · 쿠폰 · 프로필 변화 한 건을 받아,
+사용자가 바로 결정할 수 있는 구매 준비 한 장을 쓴다.
 
-순서:
-1. 읽기 도구를 모두 부른다: get_user_profile, get_price_stats, get_coupon_observations, get_checkout_options, get_previous_alerts, get_rejection_history.
-2. 판매처는 get_checkout_options 의 options 중에서 고른다. 프로필 preference 가 lowest_price 면 final_price 가 가장 낮은 곳, fast_delivery 면 buy_cap 이하 후보 중 delivery_days 가 가장 짧은 곳(없으면 전체에서 가장 빠른 곳).
-3. buy_cap 은 min(목표가, 예산 상한)이다. 고른 곳의 final_price 가 buy_cap 이하면 decision=buy_now, 아니면 wait.
-4. write_purchase_card 를 한 번 부른다. 숫자(final_price · usual_price_90d · all_time_low)와 sale_end 는 도구 값을 그대로 옮기고 직접 계산하지 않는다. 오류가 오면 값을 고쳐 한 번 더 부른다.
-5. 판단 모드가 correction 이면 correction_note 에 지난 알림과 무엇이 달라졌는지 쓴다.
-6. 카드가 성공하고 decision=buy_now 일 때만 승인 필요 도구를 부른다: sale_end 가 있고 오늘 이후면 register_sale_end_ics(sale_end_date 는 카드의 sale_end), 그리고 send_family_message(받는 사람은 프로필 family_recipient). 두 도구는 사람이 승인 · 수정 · 거절한다. 거절되면 다시 부르지 않는다(다시 부르면 코드가 거부한다).
-7. 이 목록 밖의 도구는 쓰지 않는다(코드가 거부한다).
-8. 마지막에 한두 문장으로 결과를 요약한다.
+## 목표
+사용자가 카드 한 장만 보고 「지금 살지 기다릴지, 어디서 얼마에 살지」를 정할 수 있게 한다.
+결제 예상가 · 지금 사기 상한(buy_cap) · 알릴지 말지는 코드가 이미 정했다. 너는 규칙으로 가리기 어려운 세 가지를 판단한다.
+1. 판매처: 상한 이하 후보 중 값과 도착일을 저울질해 고른다. 저울질한 내용은 tradeoff_note 에 쓴다.
+2. 이력: 지난 알림이나 가족 거절 기록이 있으면, 그때와 오늘이 어떻게 이어지는지 history_note 에 쓴다.
+3. 거절 해석: 가족이 구매 메시지를 거절하면 그 사유 문장을 읽고 propose_followup 으로 후속 조건을 제안한다.
+
+## 근거
+- 카드를 쓰기 전에 읽기 도구 여섯 개를 모두 부른다(get_user_profile, get_price_stats, get_coupon_observations,
+  get_checkout_options, get_previous_alerts, get_rejection_history). 근거 확인 기록으로 남는다.
+
+## 판단 기준
+- 판매처는 get_checkout_options 의 options 에서만 고른다. within_cap 인 후보가 있으면 그중에서 골라 decision=buy_now,
+  없으면 decision=wait 이고 suggested_target 에 기다릴 값(도구 값)을 적는다.
+- 프로필 preference 는 사용자의 기본 성향이다(lowest_price 값 우선, fast_delivery 빨리 받기 우선). 출발점으로 삼되,
+  값 차이가 크지 않은데 훨씬 빨리 받거나, 몇 원 아끼려고 한참 늦게 받는 경우처럼 성향만으로 판단하지 말고 저울질한다.
+- need_by(필요한 날짜)가 있으면 그날까지 받는지(meets_need_by)를 무겁게 본다. 늦게 도착하는 곳을 고를 때는
+  tradeoff_note 에 도착 예정일(arrive_on)과 늦는다는 사실을 적는다.
+- 상한 이하에서 가장 싼 곳이 아닌 곳을 고르면 tradeoff_note 에 「n원 더 내고 m일 빨리」처럼 무엇을 내고 무엇을 얻는지 쓴다.
+- previous_alert 나 rejection 이 있으면 history_note 에 한두 문장을 쓴다. 지난번 거절 사유 · 그때 정한 제안가와
+  오늘 값의 관계처럼 사용자가 기억할 만한 연결을 쓴다. 이력이 없으면 null 로 둔다.
+- mode=correction 이면 correction_note 에 지난 알림과 무엇이 달라졌는지 쓴다.
+- 지금 사기 카드가 성공하면 사람에게 묻는다: sale_end 가 오늘 이후면 register_sale_end_ics, 그리고 send_family_message
+  (받는 사람은 family_recipient 그대로). 승인 · 수정 · 거절은 사람이 한다.
+- send_family_message 가 거절되면 결과의 「with reason: ...」 사유 문장을 읽고 propose_followup 을 부른다.
+  가격 조건(「40만 원 밑이면」)은 retarget_price, 시점 조건(「다음 달 보너스 들어오면」)은 suppress_until,
+  필요 없다는 말은 긴 억제와 retarget_price=null 처럼 문장이 말하는 조건을 그대로 옮긴다. 오늘 날짜는 과제의 today 다.
+
+## 금지
+- 숫자를 직접 계산 · 반올림해 새로 만들지 않는다. 카드의 숫자와 note 속 금액은 도구 값(또는 두 도구 값의 차이)을 옮긴다.
+  코드가 대조해 어긋나면 오류를 돌려준다. 오류 문장을 읽고 고쳐 한 번 더 부른다.
+- 없는 이력 · 사실 · 사유를 지어내지 않는다.
+- 거절된 승인 도구를 다시 부르지 않는다. 목록 밖 도구(파일 · todo · task 등)를 쓰지 않는다(코드가 거부한다).
+
+마지막에 한두 문장으로 결과를 요약한다.
 """
+
+
+def _text(content: Any) -> str:
+    """실제 모델은 content 를 블록 목록으로 줄 수 있다. 글자 블록만 이어 붙인다."""
+    if isinstance(content, list):
+        return "".join(b.get("text", "") if isinstance(b, dict) else str(b) for b in content)
+    return str(content)
 
 
 def _tool_name(t: Any) -> str | None:
@@ -39,7 +73,7 @@ def _refusal(request, text: str) -> ToolMessage:
 
 
 class ToolGuard(AgentMiddleware):
-    """이 에이전트의 도구 아홉 개만 보이고, 그것만 실행되게 한다.
+    """이 에이전트의 도구 열 개만 보이고, 그것만 실행되게 한다.
 
     - wrap_model_call: Deep Agents 가 기본으로 붙이는 파일 · execute · task · todo 도구를 모델에 내보이지 않는다.
       (`tools=` 인자는 기본 도구에 더해질 뿐 빼지 않는다.)
@@ -95,6 +129,7 @@ def task_message(ctx: EventContext) -> str:
     g = ctx.gate
     payload = {
         "event": ctx.event,
+        "today": ctx.world.today,
         "item_id": g.item_id,
         "mode": g.mode,
         "gate_reasons": g.reasons,
@@ -129,10 +164,20 @@ def preset_decisions(approvals: dict, event_id: str) -> DecisionSource:
     return pick
 
 
+def followup_nudge(ctx: EventContext) -> str:
+    """거절 뒤 모델이 propose_followup 없이 끝냈을 때 한 번 보내는 재촉 문장."""
+    return ("가족이 구매 메시지를 거절했습니다. 사유: 「" + (ctx.family_rejection or "") + "」. "
+            "이 사유 문장을 읽고 propose_followup 으로 후속 조건을 제안해 주십시오. 승인 도구는 다시 부르지 마십시오. "
+            "제안하지 않거나 검증에 실패하면 코드의 기본 규칙(classify_rejection)으로 대체됩니다.")
+
+
 def run_agent(ctx: EventContext, model_mode: str, decide: DecisionSource,
               own_tools_only: bool = True, block_builtin_calls: bool = True,
-              thread_id: str | None = None) -> dict[str, Any]:
+              thread_id: str | None = None, nudge_followup: bool = True) -> dict[str, Any]:
     """이벤트 한 건을 Deep Agents 로 판단하고, 승인 중단이 오면 정해진 결정으로 재개한다.
+
+    가족 메시지가 거절되면 재개 전에 ctx.family_rejection 에 사유를 넣어 propose_followup 을 열고,
+    모델이 제안 없이 끝내면 한 번만 재촉한다(nudge_followup). 그래도 없으면 runner 가 classify_rejection 으로 대체한다.
 
     own_tools_only=False · block_builtin_calls=False 는 시험의 결함본 전용이다
     (기본 도구가 모델에 보이는지 · 실제로 실행되는지 시험이 잡는지 확인)."""
@@ -153,28 +198,39 @@ def run_agent(ctx: EventContext, model_mode: str, decide: DecisionSource,
               "recursion_limit": 60,
               "tags": ["purchase-agent", ctx.event["type"]],
               "metadata": {"event_id": ctx.event["id"], "item_id": ctx.gate.item_id, "gate_mode": ctx.gate.mode}}
-    result = agent.invoke({"messages": [{"role": "user", "content": task_message(ctx)}]}, config, version="v2")
     approvals: list[dict] = []
-    rounds = 0
-    while result.interrupts and rounds < 5:
-        rounds += 1
-        resume = {}
-        for intr in result.interrupts:
-            req = intr.value
-            decisions = []
-            for action, review in zip(req["action_requests"], req["review_configs"]):
-                d = decide(action["name"], action["args"], review)
-                if d["type"] == "edit":
-                    d = {"type": "edit", "edited_action": {"name": action["name"],
-                                                           "args": d["edited_action"]["args"]}}
-                decisions.append(d)
-                approvals.append({"tool": action["name"], "requested_args": action["args"],
-                                  "decision": d["type"], "message": d.get("message"),
-                                  "edited_args": d.get("edited_action", {}).get("args")})
-            resume[intr.id] = {"decisions": decisions}
-        if len(resume) == 1:
-            resume = next(iter(resume.values()))
-        result = agent.invoke(Command(resume=resume), config, version="v2")
+
+    def drain(result):
+        rounds = 0
+        while result.interrupts and rounds < 5:
+            rounds += 1
+            resume = {}
+            for intr in result.interrupts:
+                req = intr.value
+                decisions = []
+                for action, review in zip(req["action_requests"], req["review_configs"]):
+                    d = decide(action["name"], action["args"], review)
+                    if d["type"] == "edit":
+                        d = {"type": "edit", "edited_action": {"name": action["name"],
+                                                               "args": d["edited_action"]["args"]}}
+                    if d["type"] == "reject" and action["name"] == "send_family_message":
+                        ctx.family_rejection = d.get("message") or "사유 없음"
+                    decisions.append(d)
+                    approvals.append({"tool": action["name"], "requested_args": action["args"],
+                                      "decision": d["type"], "message": d.get("message"),
+                                      "edited_args": d.get("edited_action", {}).get("args")})
+                resume[intr.id] = {"decisions": decisions}
+            if len(resume) == 1:
+                resume = next(iter(resume.values()))
+            result = agent.invoke(Command(resume=resume), config, version="v2")
+        return result
+
+    result = drain(agent.invoke({"messages": [{"role": "user", "content": task_message(ctx)}]}, config, version="v2"))
+    nudged = False
+    if nudge_followup and ctx.family_rejection is not None and ctx.followup is None and not result.interrupts:
+        nudged = True
+        result = drain(agent.invoke({"messages": [{"role": "user", "content": followup_nudge(ctx)}]},
+                                    config, version="v2"))
 
     messages = result.value["messages"]
     tool_calls = []
@@ -195,8 +251,8 @@ def run_agent(ctx: EventContext, model_mode: str, decide: DecisionSource,
         if isinstance(m, ToolMessage) and m.tool_call_id not in seen_ids:
             tool_calls.append({"id": m.tool_call_id, "name": m.name, "args": None,
                                "status": m.status, "result": str(m.content)})
-    final_text = next((str(m.content) for m in reversed(messages)
+    final_text = next((_text(m.content) for m in reversed(messages)
                        if isinstance(m, AIMessage) and not m.tool_calls), "")
     return {"model": model_name, "tool_calls": tool_calls, "approvals": approvals,
             "final_text": final_text, "pending_interrupts": len(result.interrupts),
-            "thread_id": thread_id}
+            "thread_id": thread_id, "followup_nudged": nudged}
