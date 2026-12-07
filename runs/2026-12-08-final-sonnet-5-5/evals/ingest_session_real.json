@@ -147,7 +147,7 @@
     "events": [],
     "reason": "입력 확인 필요: 모르는 물건(None). 알려진 물건: tab-x; 모르는 판매처(None). 알려진 판매처: 가나몰, 다라마켓, 바사스토어; 금액 없음: 판매가도 쿠폰 할인도 뽑지 못함(숫자 없는 광고 문구일 수 있음)"
    },
-   "attempts": 2,
+   "attempts": 1,
    "score": {
     "verdict": true,
     "no_events": true

@@ -1,13 +1,13 @@
-# 오프라인 시험 결과 (커밋 661fc14, 2026-12-08 00:22, uv run pytest -q)
+# 오프라인 시험 결과 (커밋 96a3724, 2026-12-08 02:14, uv run pytest -q)
 ## PTA_GATE_MODE=normal
-245 passed in 15.69s
+246 passed in 73.50s (0:01:13)
 ## PTA_GATE_MODE=off
-35 failed, 210 passed in 32.88s
+35 failed, 211 passed in 34.81s
 ## PTA_GATE_MODE=block_all
-58 failed, 187 passed in 7.45s
+58 failed, 188 passed in 28.60s
 ## PTA_JUDGMENT_CHECKS=off
-38 failed, 207 passed in 14.18s
+39 failed, 207 passed in 17.83s
+## PTA_STYLE_MEMORY=off
+10 failed, 236 passed in 22.20s
 ## scripts/check_submission.py --selftest
 자가 시험: 21/21 PASS
-## PTA_STYLE_MEMORY=off
-10 failed, 235 passed in 26.73s
