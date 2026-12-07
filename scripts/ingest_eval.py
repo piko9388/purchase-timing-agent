@@ -65,7 +65,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", type=Path, default=None)
     ap.add_argument("--model", default="offline", choices=["offline", "anthropic"])
-    ap.add_argument("--set", default="holdout", choices=["tuned", "holdout", "all"],
+    ap.add_argument("--set", default="holdout", choices=["tuned", "holdout", "session", "all"],
                     help="tuned: 대역 규칙을 만들 때 본 문구, holdout: 규칙이 보지 않은 문구")
     args = ap.parse_args()
     config.load_dotenv()
