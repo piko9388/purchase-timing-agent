@@ -1,0 +1,57 @@
+{
+ "item_id": "tab-x",
+ "decision": "buy_now",
+ "seller": "가나몰",
+ "final_price": 399000,
+ "usual_price_90d": 487500,
+ "all_time_low": 434000,
+ "reason": "가나몰이 판매가 434,000원에 앱 쿠폰과 A카드 할인을 적용해 399,000원으로 상한 440,000원 이하 후보 중 가장 쌉니다. 90일 평소 결제가 464,500원보다 낮고, 가족이 건 조건 400,000원도 충족합니다. 쿠폰은 2026-12-14까지입니다.",
+ "sale_end": "2026-12-14",
+ "suggested_target": null,
+ "correction_note": null,
+ "tradeoff_note": null,
+ "history_note": "지난번(12월 8일) 가나몰 434,000원으로 알렸고, 가족이 400,000원 이하면 바로 사도 된다고 조건부로 동의했습니다. 오늘 결제 예상가 399,000원으로 그 조건에 닿았습니다.",
+ "family_message": null,
+ "steps": [
+  {
+   "step": "판매가",
+   "amount": 434000,
+   "after": 434000
+  },
+  {
+   "step": "쿠폰: 가나몰 앱 쿠폰",
+   "discount": 15000,
+   "after": 419000,
+   "coupon_id": "obs-1",
+   "obs_key": "obs-1@2026-12-08T08:40",
+   "observed_at": "2026-12-08T08:40"
+  },
+  {
+   "step": "A카드 5% 할인(최대 20,000원)",
+   "discount": 20000,
+   "after": 399000
+  }
+ ],
+ "delivery_days": 4,
+ "arrive_on": "2026-12-15",
+ "need_by": null,
+ "coupons_used": [
+  "obs-1@2026-12-08T08:40"
+ ],
+ "mode": "consented",
+ "headline": "12-14 23:59 전 가나몰에서 A카드로 399,000원",
+ "todo": [
+  "가나몰 상품 페이지 열기: https://ganamall.example/p/tab-x",
+  "쿠폰 받기 — 가나몰 앱 쿠폰(-15,000원)",
+  "결제 카드 선택 — A카드 5% 할인(최대 20,000원)(-20,000원)",
+  "결제 — 최종 399,000원, 2026-12-14 23:59 전"
+ ],
+ "url": "https://ganamall.example/p/tab-x",
+ "key_numbers": [
+  "결제 예상가 399,000원",
+  "상한 대비 41,000원 낮음",
+  "마감 12-14 23:59"
+ ],
+ "style_applied": null,
+ "consent_note": "가족 조건부 동의 조건 충족: 400,000원 이하 충족(현재 가나몰 399,000원). 가족에게 다시 묻지 않고 결제 안내"
+}

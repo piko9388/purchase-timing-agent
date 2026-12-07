@@ -1,0 +1,11 @@
+# 오프라인 시험 결과 (커밋 661fc14, 2026-12-08 00:22, uv run pytest -q)
+## PTA_GATE_MODE=normal
+245 passed in 15.69s
+## PTA_GATE_MODE=off
+35 failed, 210 passed in 32.88s
+## PTA_GATE_MODE=block_all
+58 failed, 187 passed in 7.45s
+## PTA_JUDGMENT_CHECKS=off
+38 failed, 207 passed in 14.18s
+## scripts/check_submission.py --selftest
+자가 시험: 21/21 PASS

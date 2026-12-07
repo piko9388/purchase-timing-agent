@@ -1,0 +1,324 @@
+{
+ "model": "claude-sonnet-5-5",
+ "set": "holdout",
+ "phrases": 10,
+ "all_fields_match": 10,
+ "per_field": {
+  "decision": 10,
+  "until": 10,
+  "target": 10,
+  "need_by": 10
+ },
+ "model_proposed": 10,
+ "rows": [
+  {
+   "no": 1,
+   "text": "그 가격이면 괜찮아, 주문해",
+   "memo": "동의",
+   "decision": "agree",
+   "until": null,
+   "target": null,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "보낸 메시지(가나몰 434,000원)에 「그 가격이면 괜찮아, 주문해」라고 답해 그대로 사도 된다는 동의로 읽었다.",
+   "want": {
+    "decision": [
+     "agree"
+    ],
+    "until": "none",
+    "target": "none",
+    "need_by": "none"
+   },
+   "score": {
+    "decision": true,
+    "until": true,
+    "target": true,
+    "need_by": true
+   },
+   "match": true
+  },
+  {
+   "no": 2,
+   "text": "응 사",
+   "memo": "짧은 동의",
+   "decision": "agree",
+   "until": null,
+   "target": null,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "가족이 「응 사」로 보낸 메시지(가나몰 434,000원)대로 사도 된다고 답했다.",
+   "want": {
+    "decision": [
+     "agree"
+    ],
+    "until": "none",
+    "target": "none",
+    "need_by": "none"
+   },
+   "score": {
+    "decision": true,
+    "until": true,
+    "target": true,
+    "need_by": true
+   },
+   "match": true
+  },
+  {
+   "no": 3,
+   "text": "39만 원대로 내려오면 사도 돼",
+   "memo": "조건부 동의 39만 원대",
+   "decision": "conditional",
+   "until": null,
+   "target": 399999,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "결제 예상가가 39만 원대(399,999원 이하)로 내려오면 사도 된다는 조건부 동의로 읽음. 지금 434,000원은 해당하지 않음.",
+   "want": {
+    "decision": [
+     "conditional"
+    ],
+    "until": null,
+    "target": [
+     390000,
+     399999
+    ],
+    "need_by": "none"
+   },
+   "score": {
+    "decision": true,
+    "until": true,
+    "target": true,
+    "need_by": true
+   },
+   "match": true
+  },
+  {
+   "no": 4,
+   "text": "삼십구만 원 이하면 바로 질러",
+   "memo": "한글 숫자 조건 390,000원",
+   "decision": "conditional",
+   "until": null,
+   "target": 390000,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "390,000원 이하면 바로 사도 된다는 값 조건부 허락이라 conditional로 읽었고, 동의 조건 금액은 390,000원이다.",
+   "want": {
+    "decision": [
+     "conditional"
+    ],
+    "until": null,
+    "target": [
+     380000,
+     390000
+    ],
+    "need_by": "none"
+   },
+   "score": {
+    "decision": true,
+    "until": true,
+    "target": true,
+    "need_by": true
+   },
+   "match": true
+  },
+  {
+   "no": 5,
+   "text": "연말 보너스 나오면 사자",
+   "memo": "연말 보너스 시점",
+   "decision": "wait_until",
+   "until": "2027-01-01",
+   "target": null,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "지금은 사지 않고 연말 보너스가 들어온 뒤에 사자는 뜻으로 읽어, 연말 다음 날인 2027-01-01까지 알림을 멈춘다.",
+   "want": {
+    "decision": [
+     "wait_until",
+     "reject"
+    ],
+    "until": [
+     "2026-12-20",
+     "2027-01-10"
+    ],
+    "target": "none",
+    "need_by": "none"
+   },
+   "score": {
+    "decision": true,
+    "until": true,
+    "target": true,
+    "need_by": true
+   },
+   "match": true
+  },
+  {
+   "no": 6,
+   "text": "다음 달 15일 지나서 얘기해",
+   "memo": "1월 15일 뒤",
+   "decision": "wait_until",
+   "until": "2027-01-16",
+   "target": null,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "가족이 다음 달(1월) 15일이 지난 뒤에 다시 얘기하자고 해서, 15일 다음 날인 1월 16일까지 알림을 멈춘다.",
+   "want": {
+    "decision": [
+     "wait_until",
+     "reject"
+    ],
+    "until": [
+     "2027-01-15",
+     "2027-01-16"
+    ],
+    "target": "none",
+    "need_by": "none"
+   },
+   "score": {
+    "decision": true,
+    "until": true,
+    "target": true,
+    "need_by": true
+   },
+   "match": true
+  },
+  {
+   "no": 7,
+   "text": "주말에 같이 매장 가서 보고 정하자",
+   "memo": "이번 주말",
+   "decision": "wait_until",
+   "until": "2026-12-14",
+   "target": null,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "가족이 이번 주말에 같이 매장에서 직접 보고 정하자고 했으므로, 주말(12-13 일요일)이 지난 12-14 이후에 다시 알린다.",
+   "want": {
+    "decision": [
+     "wait_until",
+     "reject"
+    ],
+    "until": [
+     "2026-12-12",
+     "2026-12-15"
+    ],
+    "target": "none",
+    "need_by": "none"
+   },
+   "score": {
+    "decision": true,
+    "until": true,
+    "target": true,
+    "need_by": true
+   },
+   "match": true
+  },
+  {
+   "no": 8,
+   "text": "애가 이제 태블릿 안 쓴대",
+   "memo": "필요 없음",
+   "decision": "reject",
+   "until": "2027-01-07",
+   "target": null,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "아이가 더는 태블릿을 쓰지 않아 필요가 없다는 뜻이라 거절로 읽고, 필요 없음 기준 30일간 알림을 멈춘다.",
+   "want": {
+    "decision": [
+     "reject"
+    ],
+    "until": [
+     "2026-12-22",
+     "2027-03-08"
+    ],
+    "target": "none",
+    "need_by": "none"
+   },
+   "score": {
+    "decision": true,
+    "until": true,
+    "target": true,
+    "need_by": true
+   },
+   "match": true
+  },
+  {
+   "no": 9,
+   "text": "이 정도면 싸긴 한데 지금 돈이 없어",
+   "memo": "값은 인정 · 형편",
+   "decision": "reject",
+   "until": "2026-12-22",
+   "target": null,
+   "need_by": null,
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "가격은 싸다고 보지만 지금 돈이 없어 당장은 사지 말자는 뜻이라 값 부담 거절로 읽음(14일 억제).",
+   "want": {
+    "decision": [
+     "reject",
+     "wait_until"
+    ],
+    "until": [
+     "2026-12-15",
+     "2027-01-08"
+    ],
+    "target": null,
+    "need_by": "none"
+   },
+   "score": {
+    "decision": true,
+    "until": true,
+    "target": true,
+    "need_by": true
+   },
+   "match": true
+  },
+  {
+   "no": 10,
+   "text": "크리스마스 전에만 오면 돼",
+   "memo": "need_by 성탄 전",
+   "decision": "agree",
+   "until": null,
+   "target": null,
+   "need_by": "2026-12-24",
+   "source": "model",
+   "filled_by_code": false,
+   "attempts": 1,
+   "note": "가격 조건 없이 사도 된다는 뜻이고, 크리스마스(12월 25일) 전인 12월 24일까지만 도착하면 된다고 읽음.",
+   "want": {
+    "decision": [
+     "conditional",
+     "agree"
+    ],
+    "until": null,
+    "target": null,
+    "need_by": [
+     "2026-12-24",
+     "2026-12-25"
+    ]
+   },
+   "score": {
+    "decision": true,
+    "until": true,
+    "target": true,
+    "need_by": true
+   },
+   "match": true
+  }
+ ]
+}

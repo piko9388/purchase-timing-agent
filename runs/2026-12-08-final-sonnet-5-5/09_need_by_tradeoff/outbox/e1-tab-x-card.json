@@ -1,0 +1,46 @@
+{
+ "item_id": "tab-x",
+ "decision": "buy_now",
+ "seller": "다라마켓",
+ "final_price": 440000,
+ "usual_price_90d": 488000,
+ "all_time_low": 452000,
+ "reason": "다라마켓에서 B카드 7% 할인을 적용한 결제 예상가가 440,000원으로 상한 440,000원 이하입니다. 90일 평소 결제가 465,000원보다 25,000원 낮고, 12월 8일에 도착해 필요한 날짜(12월 10일)도 맞춥니다. 가나몰은 449,000원으로 상한을 넘고 12월 11일에 도착해 늦습니다.",
+ "sale_end": null,
+ "suggested_target": null,
+ "correction_note": null,
+ "tradeoff_note": null,
+ "history_note": null,
+ "family_message": "이번에 가상 태블릿 X 11형 128GB를 다라마켓에서 B카드로 결제하면 440,000원이야. 최근 90일 평소 결제가 465,000원보다 25,000원 낮고, 12월 8일에 도착해. 이 값에 사도 될까?",
+ "steps": [
+  {
+   "step": "판매가",
+   "amount": 470000,
+   "after": 470000
+  },
+  {
+   "step": "B카드 7% 할인(최대 30,000원)",
+   "discount": 30000,
+   "after": 440000
+  }
+ ],
+ "delivery_days": 1,
+ "arrive_on": "2026-12-08",
+ "need_by": "2026-12-10",
+ "coupons_used": [],
+ "mode": "normal",
+ "headline": "지금 다라마켓에서 B카드로 440,000원",
+ "todo": [
+  "다라마켓 상품 페이지 열기: https://daramarket.example/goods/tab-x",
+  "결제 카드 선택 — B카드 7% 할인(최대 30,000원)(-30,000원)",
+  "결제 — 최종 440,000원"
+ ],
+ "url": "https://daramarket.example/goods/tab-x",
+ "key_numbers": [
+  "결제 예상가 440,000원",
+  "상한 대비 0원 낮음",
+  "마감 정보 없음"
+ ],
+ "style_applied": null,
+ "family_status": "보냄(사용자 승인). 가족 답장을 기다립니다"
+}

@@ -1,0 +1,19 @@
+{
+  "commit": "661fc149862a",
+  "prompt_sha256": "3c2f7c077b5be2d5335ae277f11b424ae8c7c404019a54cdd15f45b6f917d8fd",
+  "run_at": "2026-12-08T00:22:15",
+  "model": "claude-sonnet-5-5",
+  "scenarios": 1,
+  "scenario_match": 1,
+  "events": 3,
+  "event_action_match": 3,
+  "rows": [
+    {
+      "scenario": "Y6_need_by_from_family",
+      "status": "일치",
+      "detail": "",
+      "events": 3,
+      "seconds": 29.6
+    }
+  ]
+}

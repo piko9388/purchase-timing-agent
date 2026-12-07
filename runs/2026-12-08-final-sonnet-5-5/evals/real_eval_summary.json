@@ -1,0 +1,355 @@
+{
+  "commit": "9fe5f063a8a9",
+  "prompt_sha256": "3c2f7c077b5be2d5335ae277f11b424ae8c7c404019a54cdd15f45b6f917d8fd",
+  "run_at": "2026-12-08T00:11:27",
+  "model": "claude-sonnet-5-5",
+  "scenarios": 49,
+  "scenario_match": 48,
+  "events": 149,
+  "event_action_match": 148,
+  "rows": [
+    {
+      "scenario": "01_action",
+      "status": "일치",
+      "detail": "",
+      "events": 1,
+      "seconds": 12.5
+    },
+    {
+      "scenario": "02_silent",
+      "status": "일치",
+      "detail": "",
+      "events": 5,
+      "seconds": 25.3
+    },
+    {
+      "scenario": "03_hold",
+      "status": "일치",
+      "detail": "",
+      "events": 4,
+      "seconds": 0.0
+    },
+    {
+      "scenario": "04_reject_budget",
+      "status": "일치",
+      "detail": "",
+      "events": 4,
+      "seconds": 31.2
+    },
+    {
+      "scenario": "05_reject_not_needed",
+      "status": "일치",
+      "detail": "",
+      "events": 4,
+      "seconds": 23.6
+    },
+    {
+      "scenario": "06_correction",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 12.3
+    },
+    {
+      "scenario": "07_personalize",
+      "status": "일치",
+      "detail": "",
+      "events": 5,
+      "seconds": 48.2
+    },
+    {
+      "scenario": "08_free_text_reject",
+      "status": "일치",
+      "detail": "",
+      "events": 4,
+      "seconds": 32.8
+    },
+    {
+      "scenario": "09_need_by_tradeoff",
+      "status": "일치",
+      "detail": "",
+      "events": 4,
+      "seconds": 23.4
+    },
+    {
+      "scenario": "10_conditional_consent",
+      "status": "일치",
+      "detail": "",
+      "events": 7,
+      "seconds": 31.1
+    },
+    {
+      "scenario": "11_user_declines",
+      "status": "일치",
+      "detail": "",
+      "events": 5,
+      "seconds": 31.8
+    },
+    {
+      "scenario": "12_two_items",
+      "status": "일치",
+      "detail": "",
+      "events": 11,
+      "seconds": 55.1
+    },
+    {
+      "scenario": "13_one_week",
+      "status": "일치",
+      "detail": "",
+      "events": 7,
+      "seconds": 31.0
+    },
+    {
+      "scenario": "A_drop_above_cap",
+      "status": "일치",
+      "detail": "",
+      "events": 1,
+      "seconds": 0.0
+    },
+    {
+      "scenario": "B2_blocked_lower_price_next_day",
+      "status": "일치",
+      "detail": "",
+      "events": 3,
+      "seconds": 25.9
+    },
+    {
+      "scenario": "B_wait_then_buy_same_day",
+      "status": "일치",
+      "detail": "",
+      "events": 3,
+      "seconds": 41.3
+    },
+    {
+      "scenario": "C_alert_expires_14d",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 18.8
+    },
+    {
+      "scenario": "D_price_rise_after_buy",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 23.0
+    },
+    {
+      "scenario": "E_fast_delivery_compare",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 24.6
+    },
+    {
+      "scenario": "F_budget_cap",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 12.5
+    },
+    {
+      "scenario": "G_irrelevant_profile_change",
+      "status": "일치",
+      "detail": "",
+      "events": 3,
+      "seconds": 11.9
+    },
+    {
+      "scenario": "H_coupon_refresh_same_id",
+      "status": "일치",
+      "detail": "",
+      "events": 1,
+      "seconds": 10.7
+    },
+    {
+      "scenario": "I_coupon_bigger_than_price",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 10.4
+    },
+    {
+      "scenario": "J_out_of_order",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 0.0
+    },
+    {
+      "scenario": "K_string_price",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 9.8
+    },
+    {
+      "scenario": "L_float_price",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 11.0
+    },
+    {
+      "scenario": "M_timezone",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 9.5
+    },
+    {
+      "scenario": "N_unknown_item",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 11.4
+    },
+    {
+      "scenario": "O_coupon_sale_ended",
+      "status": "일치",
+      "detail": "",
+      "events": 3,
+      "seconds": 21.4
+    },
+    {
+      "scenario": "Q_suppression_not_wiped",
+      "status": "일치",
+      "detail": "",
+      "events": 4,
+      "seconds": 19.3
+    },
+    {
+      "scenario": "R_sale_end_min",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 12.2
+    },
+    {
+      "scenario": "S_sale_ended_price",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 20.6
+    },
+    {
+      "scenario": "U_stale_prices_hold",
+      "status": "일치",
+      "detail": "",
+      "events": 3,
+      "seconds": 11.7
+    },
+    {
+      "scenario": "V_reject_text_variant",
+      "status": "일치",
+      "detail": "",
+      "events": 3,
+      "seconds": 31.1
+    },
+    {
+      "scenario": "W_future_coupon",
+      "status": "일치",
+      "detail": "",
+      "events": 1,
+      "seconds": 0.0
+    },
+    {
+      "scenario": "X1_allowed_sellers_empty",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 0.0
+    },
+    {
+      "scenario": "X2_sale_end_moved_earlier",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 25.4
+    },
+    {
+      "scenario": "X3_resend_after_format_fix",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 10.2
+    },
+    {
+      "scenario": "X4_realert_after_suppression",
+      "status": "일치",
+      "detail": "",
+      "events": 4,
+      "seconds": 28.9
+    },
+    {
+      "scenario": "X5_resend_after_measure_hold",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 12.1
+    },
+    {
+      "scenario": "Y1_user_reject_no_suppression",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 27.6
+    },
+    {
+      "scenario": "Y2_wording_rewrite",
+      "status": "일치",
+      "detail": "",
+      "events": 1,
+      "seconds": 15.7
+    },
+    {
+      "scenario": "Y3_family_reply_without_message",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 0.0
+    },
+    {
+      "scenario": "Y4_agree_waits_for_better_price",
+      "status": "일치",
+      "detail": "",
+      "events": 4,
+      "seconds": 26.1
+    },
+    {
+      "scenario": "Y5_purchase_price_protection",
+      "status": "일치",
+      "detail": "",
+      "events": 6,
+      "seconds": 14.4
+    },
+    {
+      "scenario": "Y6_need_by_from_family",
+      "status": "불일치",
+      "detail": "Y6_need_by_from_family/e2: 가족 결정 agree",
+      "events": 3,
+      "seconds": 19.3
+    },
+    {
+      "scenario": "Y7_coupon_discount_shrinks",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 24.5
+    },
+    {
+      "scenario": "Y8_family_recipient_empty",
+      "status": "일치",
+      "detail": "",
+      "events": 3,
+      "seconds": 12.0
+    },
+    {
+      "scenario": "Z_calendar_reject_only",
+      "status": "일치",
+      "detail": "",
+      "events": 2,
+      "seconds": 23.3
+    }
+  ]
+}

@@ -1,0 +1,233 @@
+{
+ "model": "offline",
+ "set": "holdout",
+ "pushes": 6,
+ "all_fields_match": 5,
+ "fields": 36,
+ "fields_match": 29,
+ "rows": [
+  {
+   "id": "h1",
+   "set": "holdout",
+   "memo": "띄어 쓴 판매처 · 붙여 쓴 만 · 천",
+   "text": "바사 스토어 단독! 태블릿 X 11형 45만9천원, 12월 12일 23시 59분 종료",
+   "want": {
+    "verdict": "ok",
+    "events": [
+     {
+      "type": "price_recorded",
+      "item_id": "tab-x",
+      "seller": "바사스토어",
+      "price": 459000,
+      "sale_end": "2026-12-12"
+     }
+    ]
+   },
+   "got": {
+    "verdict": "ok",
+    "events": [
+     {
+      "type": "price_recorded",
+      "item_id": "tab-x",
+      "seller": "바사스토어",
+      "price": 459000,
+      "sale_end": "2026-12-12",
+      "status": "ok"
+     }
+    ],
+    "reason": null
+   },
+   "attempts": 1,
+   "score": {
+    "verdict": true,
+    "event_count": true,
+    "0.type": true,
+    "0.item_id": true,
+    "0.seller": true,
+    "0.price": true,
+    "0.sale_end": true
+   },
+   "match": true
+  },
+  {
+   "id": "h2",
+   "set": "holdout",
+   "memo": "짧은 별칭(다라) · 만원 쿠폰",
+   "text": "다라 회원 쿠폰 2만원 → 태블릿X 적용 가능 (~12/15)",
+   "want": {
+    "verdict": "ok",
+    "events": [
+     {
+      "type": "coupon_observed",
+      "item_id": "tab-x",
+      "seller": "다라마켓",
+      "discount": 20000,
+      "sale_end": "2026-12-15"
+     }
+    ]
+   },
+   "got": {
+    "verdict": "hold",
+    "events": [],
+    "reason": "입력 확인 필요: 모르는 판매처(None). 알려진 판매처: 가나몰, 다라마켓, 바사스토어"
+   },
+   "attempts": 1,
+   "score": {
+    "verdict": false,
+    "event_count": false,
+    "0.type": false,
+    "0.item_id": false,
+    "0.seller": false,
+    "0.discount": false,
+    "0.sale_end": false
+   },
+   "match": false
+  },
+  {
+   "id": "h3",
+   "set": "holdout",
+   "memo": "정가와 오늘 가격이 함께 있음 → 오늘 가격",
+   "text": "가나몰: 태블릿 X 11형 128GB 정가 520,000원, 오늘 가격 455,000원",
+   "want": {
+    "verdict": "ok",
+    "events": [
+     {
+      "type": "price_recorded",
+      "item_id": "tab-x",
+      "seller": "가나몰",
+      "price": 455000,
+      "sale_end": null
+     }
+    ]
+   },
+   "got": {
+    "verdict": "ok",
+    "events": [
+     {
+      "type": "price_recorded",
+      "item_id": "tab-x",
+      "seller": "가나몰",
+      "price": 455000,
+      "sale_end": null,
+      "status": "ok"
+     }
+    ],
+    "reason": null
+   },
+   "attempts": 1,
+   "score": {
+    "verdict": true,
+    "event_count": true,
+    "0.type": true,
+    "0.item_id": true,
+    "0.seller": true,
+    "0.price": true,
+    "0.sale_end": true
+   },
+   "match": true
+  },
+  {
+   "id": "h4",
+   "set": "holdout",
+   "memo": "금액 없는 사은품 광고 → 보류",
+   "text": "오늘 밤 12시까지! 태블릿 X 사면 사은품 증정 - 다라마켓",
+   "want": {
+    "verdict": "hold"
+   },
+   "got": {
+    "verdict": "hold",
+    "events": [],
+    "reason": "입력 확인 필요: 금액 없음: 판매가도 쿠폰 할인도 뽑지 못함(숫자 없는 광고 문구일 수 있음)"
+   },
+   "attempts": 1,
+   "score": {
+    "verdict": true,
+    "no_events": true
+   },
+   "match": true
+  },
+  {
+   "id": "h5",
+   "set": "holdout",
+   "memo": "품절(다른 말투)",
+   "text": "다라마켓 알림: 찜하신 태블릿 X 11형이 품절되었습니다",
+   "want": {
+    "verdict": "ok",
+    "events": [
+     {
+      "type": "price_recorded",
+      "item_id": "tab-x",
+      "seller": "다라마켓",
+      "status": "sold_out"
+     }
+    ]
+   },
+   "got": {
+    "verdict": "ok",
+    "events": [
+     {
+      "type": "price_recorded",
+      "item_id": "tab-x",
+      "seller": "다라마켓",
+      "price": null,
+      "sale_end": null,
+      "status": "sold_out"
+     }
+    ],
+    "reason": null
+   },
+   "attempts": 1,
+   "score": {
+    "verdict": true,
+    "event_count": true,
+    "0.type": true,
+    "0.item_id": true,
+    "0.seller": true,
+    "0.status": true
+   },
+   "match": true
+  },
+  {
+   "id": "h6",
+   "set": "holdout",
+   "memo": "쿠폰 + 카드 % (카드 %는 넣지 않음)",
+   "text": "가나몰 태블릿 X 11형 3,000원 할인쿠폰 + 카드 5% 추가할인, 쿠폰 12월 20일까지",
+   "want": {
+    "verdict": "ok",
+    "events": [
+     {
+      "type": "coupon_observed",
+      "item_id": "tab-x",
+      "seller": "가나몰",
+      "discount": 3000,
+      "sale_end": "2026-12-20"
+     }
+    ]
+   },
+   "got": {
+    "verdict": "ok",
+    "events": [
+     {
+      "type": "coupon_observed",
+      "item_id": "tab-x",
+      "seller": "가나몰",
+      "discount": 3000,
+      "sale_end": "2026-12-20"
+     }
+    ],
+    "reason": null
+   },
+   "attempts": 1,
+   "score": {
+    "verdict": true,
+    "event_count": true,
+    "0.type": true,
+    "0.item_id": true,
+    "0.seller": true,
+    "0.discount": true,
+    "0.sale_end": true
+   },
+   "match": true
+  }
+ ]
+}
