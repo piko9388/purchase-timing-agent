@@ -1,10 +1,10 @@
 {
- "description": "(19) 카드 · .ics 의 세일 종료일은 판매가 세일 종료와 쿠폰 종료 중 이른 날",
+ "description": "(19) 카드 · .ics 의 세일 종료일은 판매가 세일 종료와 쿠폰 종료 중 이른 날 (2026-12-07: e0 은 세일 종료일이 새로 붙은 판매가라 「가격 변화 없음」이 아니라 「상한 위」로 침묵)",
  "expected": [
   {
    "event_id": "e0",
    "final_action": "침묵",
-   "reason_contains": "가격 변화 없음"
+   "reason_contains": "상한 위"
   },
   {
    "event_id": "e1",

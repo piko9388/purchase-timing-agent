@@ -1,0 +1,5 @@
+{"description": "(GPT 검수) 판매가는 같고 세일 종료일만 12-14 → 12-10 으로 앞당겨짐 → 「가격 변화 없음」 침묵이 아니라 정정(새 종료일로 다시 판단)",
+ "expected": [
+  {"event_id": "e1", "final_action": "행동", "decision": "buy_now", "seller": "가나몰", "final_price": 434000, "sale_end": "2026-12-14"},
+  {"event_id": "e2", "final_action": "정정", "reason_contains": "앞당겨짐", "sale_end": "2026-12-10"}
+ ]}

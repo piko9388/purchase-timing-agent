@@ -264,7 +264,9 @@ class World:
     # ---- 결제 예상가 ----
     def candidate_view(self, item_id: str, excluded: set[str]) -> tuple[list[dict], dict[str, str]]:
         """판매처마다 판매가 → 쿠폰 → 카드 순서로 적용한 최종 결제 예상가, 그리고 후보에서 뺀 판매처와 사유."""
-        allowed = set(self.profile.get("allowed_sellers") or self.sellers)
+        # 키가 없거나 null 이면 모든 판매처, 빈 목록이면 허용 판매처 없음(후보 0 → 보류)
+        raw = self.profile.get("allowed_sellers")
+        allowed = set(self.sellers) if raw is None else set(raw)
         coupons = self.coupon_view(item_id, excluded)["valid"]
         latest = self.latest_prices(item_id)
         options, dropped = [], {}

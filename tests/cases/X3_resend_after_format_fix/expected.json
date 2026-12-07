@@ -1,0 +1,5 @@
+{"description": "(GPT 검수) 형식 오류로 보류한 이벤트를 고쳐 같은 id 로 다시 보내면 받아야 함(중복 보류 아님). 455,000원 - A카드 20,000원 = 435,000원 ≤ 상한 440,000원",
+ "expected": [
+  {"event_id": "e1", "final_action": "보류", "reason_contains": "문자열"},
+  {"event_id": "e1", "final_action": "행동", "decision": "buy_now", "seller": "가나몰", "final_price": 435000}
+ ]}

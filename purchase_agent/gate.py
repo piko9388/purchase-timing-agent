@@ -208,6 +208,8 @@ def _basis_problems(world: World, item_id: str, prev: dict, options: list[dict],
         problems.append(f"근거 판매처 {seller} 가 결제 후보에서 빠짐({dropped.get(seller, '가격 기록 없음')})")
     elif cap is not None and opt["final_price"] > cap:
         problems.append(f"{seller} 결제 예상가가 {won(opt['final_price'])}로 지금 사기 상한 {won(cap)} 위로 오름")
+    elif prev.get("sale_end") and opt.get("sale_end") and opt["sale_end"] < prev["sale_end"]:
+        problems.append(f"{seller} 세일 · 쿠폰 종료일이 {prev['sale_end']} 에서 {opt['sale_end']} 로 앞당겨짐")
     return problems, broken_coupons
 
 
@@ -265,7 +267,12 @@ def _downstream(world: World, item_id: str, key: str, *, kind: str,
         return res("pass", ["판단 필요"], alert_key=key)
 
     buyable = cap is None or pref["final_price"] <= cap
-    improved = (prev is None or prev.get("decision") != "buy_now"
+    # 지난 알림이 거절되어 억제됐다가 그 억제가 끝났으면, 지난 알림 값과 비교하지 않고 다시 알린다
+    # (「다음 주 월급 뒤에」처럼 시점을 기다린 거절은 그 시점에 같은 값이어도 다시 물어야 한다).
+    resumed = bool(rej and prev and world.now >= parse_time(rej["until"]) and rej.get("at", "") >= prev.get("at", ""))
+    if resumed:
+        notes["suppression_ended"] = f"거절 억제가 {rej['until']} 에 끝남"
+    improved = (resumed or prev is None or prev.get("decision") != "buy_now"
                 or world.pref_score(pref["final_price"], pref["delivery_days"]) < _prev_score(world, prev))
     if price_unchanged and not (buyable and improved):
         return res("silent", [price_unchanged])
@@ -285,6 +292,8 @@ def _downstream(world: World, item_id: str, key: str, *, kind: str,
         reason = f"아직 알리지 못한 매수 신호({price_unchanged}): 판단 필요"
     if "suppression_lifted" in notes:
         reason += f" · 억제 해제: {notes['suppression_lifted']}"
+    if resumed:
+        reason += f" · {notes['suppression_ended']}, 첫 재알림"
     return res("pass", [reason], alert_key=key)
 
 
@@ -308,7 +317,7 @@ def run_gate(event: dict, world: World, mode: str = "normal") -> list[GateResult
     seen = world.state.setdefault("seen_event_ids", [])
     if event["id"] in seen:
         return _hold(item_id, f"입력 오류: 이벤트 id {event['id']} 중복", kind_label)
-    seen.append(event["id"])
+    # 형식 오류로 보류한 이벤트는 「처리함」으로 적지 않는다. 고쳐서 같은 id 로 다시 보내면 받는다.
     try:
         at = parse_time(event.get("at"))
     except ValueError as e:
@@ -316,9 +325,11 @@ def run_gate(event: dict, world: World, mode: str = "normal") -> list[GateResult
     if at < world.now:
         return _hold(item_id, f"이전 시각 이벤트: {event['at']} 은 현재 시계 {fmt_time(world.now)} 보다 이름. "
                               f"시계를 되돌리지 않고 보류", kind_label)
-    world.now = at
+    before, world.now = world.now, at
     if problem := validate_payload(event, world):
+        world.now = before  # 받지 않은 이벤트로 시계를 옮기지 않는다
         return _hold(item_id, problem, kind_label)
+    seen.append(event["id"])
 
     kind = event["type"]
     day = world.today
@@ -363,7 +374,7 @@ def run_gate(event: dict, world: World, mode: str = "normal") -> list[GateResult
             return _hold(item_id, bad)
         last = world.latest_prices(item_id).get(event["seller"])
         unchanged = None
-        if last and last["price"] == event["price"]:
+        if last and last["price"] == event["price"] and last.get("sale_end") == event.get("sale_end"):
             unchanged = f"가격 변화 없음({event['seller']} {won(event['price'])}, 직전 기록 {fmt_time(last['at'])})"
         _apply(world, event)
         if bad := _insane_final(world, item_id):

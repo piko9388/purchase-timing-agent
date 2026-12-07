@@ -1,0 +1,5 @@
+{"description": "(GPT 검수) allowed_sellers 를 빈 목록으로 바꾸면 허용 판매처 없음 → 후보 0 → 보류. 모든 판매처 허용으로 바뀌면 안 됨",
+ "expected": [
+  {"event_id": "e1", "final_action": "보류", "reason_contains": "결제 후보 판매처가 없음"},
+  {"event_id": "e2", "final_action": "보류", "reason_contains": "결제 후보 판매처가 없음"}
+ ]}
