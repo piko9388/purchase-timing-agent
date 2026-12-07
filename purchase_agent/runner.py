@@ -13,12 +13,13 @@ from .agent import preset_decisions
 from .checks import FAMILY_DECISIONS
 from .config import CLOCK_NOTE
 from .gate import GateResult, decision_key, rejection_policy, run_gate
-from .tools import EventContext, render_card
+from .tools import EventContext, headline, render_card, write_card_files
 from .world import World, fmt_time, load_events, won
 
 ACTION_ACT, ACTION_SILENT, ACTION_HOLD, ACTION_REJECTED, ACTION_CORRECTED = (
     "행동", "침묵", "보류", "승인 거절", "정정")
 ACTION_FAMILY, ACTION_PAY, ACTION_PURCHASED, ACTION_PROTECT = "가족 답장", "결제 안내", "구매 기록", "가격 보호 알림"
+ACTION_REMIND = "마감 리마인더"
 
 
 def _portable(line: str, out: Path) -> str:
@@ -41,16 +42,18 @@ def run_agent(*args, **kwargs):
 
 
 def replay(scenario: Path, out: Path, *, gate_mode: str = "normal", model_mode: str = "offline",
-           approvals_path: Path | None = None, log: Callable[[str], None] = print) -> dict:
+           approvals_path: Path | None = None, log: Callable[[str], None] = print,
+           events: list[dict] | None = None, run_label: str | None = None) -> dict:
+    """events 를 주면 시나리오의 events.jsonl 대신 그것을 재생한다(ingest 가 붙여 넣은 이벤트를 이어 붙일 때)."""
     scenario = scenario.resolve()
     world = World.load(scenario)
-    events = load_events(scenario)
+    events = load_events(scenario) if events is None else events
     if approvals_path:
         world.approvals = json.loads(Path(approvals_path).read_text(encoding="utf-8"))
 
     started = datetime.now()
     stamp = started.strftime("%Y%m%d-%H%M%S-%f")
-    run_id = f"{scenario.name}-{stamp}" + ("" if gate_mode == "normal" else f"-gate-{gate_mode}")
+    run_id = f"{run_label or scenario.name}-{stamp}" + ("" if gate_mode == "normal" else f"-gate-{gate_mode}")
     outbox = out / "outbox" / run_id
     trace_path = out / "trace" / f"{run_id}.jsonl"
     state_path = out / "state" / f"{run_id}.json"
@@ -76,13 +79,15 @@ def replay(scenario: Path, out: Path, *, gate_mode: str = "normal", model_mode: 
                     "model": None, "card": None, "outbox": [],
                     "thread_id": None, "pending_interrupts": 0, "followup": None, "family_decision": None,
                 }
-                if g.verdict in ("hold", "silent", "record", "notice"):
+                if g.verdict in ("hold", "silent", "record", "notice", "remind"):
                     action = {"hold": ACTION_HOLD, "silent": ACTION_SILENT, "record": ACTION_PURCHASED,
-                              "notice": ACTION_PROTECT}[g.verdict]
+                              "notice": ACTION_PROTECT, "remind": ACTION_REMIND}[g.verdict]
                     rec |= {"final_action": action, "reason": "; ".join(g.reasons),
                             "evidence": {"gate_view": gate_view(g)}}
                     if g.verdict == "notice":
                         rec["outbox"] = [_write_notice(outbox, event, g)]
+                    if g.verdict == "remind":
+                        rec["outbox"] = [_write_reminder(world, outbox, event, g)]
                 else:
                     try:
                         rec |= _judge(world, g, event, outbox, model_mode, f"{run_id}:{event['id']}:{g.item_id}")
@@ -97,6 +102,7 @@ def replay(scenario: Path, out: Path, *, gate_mode: str = "normal", model_mode: 
                     "pending_family": world.state["pending_family"].get(g.item_id),
                     "purchased": world.state["purchased"].get(g.item_id),
                     "need_by": world.need_by(),
+                    "user_style": [n["note"] for n in world.state.get("user_style", [])],
                 }
                 rec["outcome"] = outcome_line(rec)
                 rec = _jsonable(rec)
@@ -123,6 +129,8 @@ def gate_view(g: GateResult) -> dict:
         "consent": n.get("consent"),
         "purchased": n.get("purchased"),
         "pending_family": n.get("pending_family"),
+        "reminder": ({k: (n["reminder"].get(k)) for k in ("sale_end", "hours_left", "key")}
+                     if n.get("reminder") else None),
     }
     return {k: v for k, v in view.items() if v is not None}
 
@@ -131,6 +139,34 @@ def _write_notice(outbox: Path, event: dict, g: GateResult) -> str:
     outbox.mkdir(parents=True, exist_ok=True)
     path = outbox / f"{event['id']}-{g.item_id}-price-protection.txt"
     path.write_text(g.reasons[0] + "\n", encoding="utf-8")
+    return str(path)
+
+
+def _write_reminder(world: World, outbox: Path, event: dict, g: GateResult) -> str:
+    """「마감 임박 · 미결제」 리마인더 한 장(코드가 쓴다, 모델 호출 없음, 가족 메시지 없음). 같은 리마인더는 한 번만."""
+    r = g.notes["reminder"]
+    alert, opt = r["alert"], r.get("option")
+    item = world.items[g.item_id]
+    if opt:
+        top = headline({"decision": "buy_now", "seller": opt["seller"], "final_price": opt["final_price"],
+                        "sale_end": opt.get("sale_end")}, opt)
+    else:
+        top = f"{alert.get('seller')} {won(alert.get('final_price'))}"
+    pending = r.get("pending_family")
+    family = (f"답을 기다리는 중({pending['at']} 보냄)" if pending
+              else "가족 동의 · 결제 안내 뒤" if alert.get("mode") == "consented" else "보낸 메시지 없음 또는 답 받음")
+    hours = r.get("hours_left")
+    lines = [f"# 마감 임박 · 미결제 — {item['name']}", "", f"**{top}**", "",
+             f"- 남은 시간: 약 {hours:.0f}시간(마감 {r['sale_end']} 23:59)" if hours is not None else "- 남은 시간: 모름",
+             f"- 지난 알림: {alert.get('at')} 「지금 사기」 {alert.get('seller')} {won(alert.get('final_price'))}",
+             "- 구매 기록: 없음(샀으면 구매 기록을 넣어 주십시오. 이 물건 알림을 멈춥니다)",
+             f"- 가족 메시지: {family}"]
+    if opt and opt.get("url"):
+        lines.append(f"- 판매처 링크(합성 주소): {opt['url']}")
+    outbox.mkdir(parents=True, exist_ok=True)
+    path = outbox / f"{event['id']}-{g.item_id}-reminder.md"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    world.state["reminders"].append({"key": r["key"], "at": fmt_time(world.now), "event_id": event["id"]})
     return str(path)
 
 
@@ -146,6 +182,8 @@ def outcome_line(rec: dict) -> str:
         parts.append(f"가족 결정 {fd.get('decision_label', fd.get('decision'))}({fd.get('source')})")
     if rec.get("approvals"):
         parts.append("사용자 승인: " + ", ".join(f"{a['tool']}={a['decision']}" for a in rec["approvals"]))
+    if rec.get("style_note"):
+        parts.append(f"문구 선호 기억 「{rec['style_note']['note']}」")
     files = [Path(p).name for p in rec.get("outbox") or []]
     parts.append("파일: " + (", ".join(files) if files else "없음"))
     return " · ".join(parts)
@@ -157,7 +195,7 @@ def _judge(world: World, g, event: dict, outbox: Path, model_mode: str, thread_i
     base = {"evidence": ctx.evidence, "tool_calls": res["tool_calls"], "approvals": res["approvals"],
             "model": res["model"], "agent_summary": res["final_text"],
             "thread_id": res.get("thread_id", thread_id), "pending_interrupts": res.get("pending_interrupts", 0),
-            "followup": None}
+            "followup": None, "style_note": ctx.style_note, "message_feedback": ctx.message_feedback or None}
     if ctx.is_family_reply:
         return base | _family_reply(ctx, res, world, outbox)
     card = ctx.card
@@ -226,13 +264,10 @@ def _judge(world: World, g, event: dict, outbox: Path, model_mode: str, thread_i
             if g.mode == "normal":
                 action = ACTION_REJECTED
     if ctx.card_view and family_status:
-        md = outbox / f"{ctx.file_stem()}-card.md"
         v = ctx.card_view
-        md.write_text(render_card(card, v["option"], v["stats"], g.mode, v["need_by"], family=family_status),
-                      encoding="utf-8")
         card["family_status"] = family_status["status"]
-        js = outbox / f"{ctx.file_stem()}-card.json"
-        js.write_text(json.dumps(card, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+        write_card_files(outbox, ctx.file_stem(), card, render_card(
+            card, v["option"], v["stats"], g.mode, v["need_by"], family=family_status, now=world.now))
 
     return base | {"final_action": action, "decision": card["decision"], "card": card,
                    "reason": " / ".join(reasons), "outbox": ctx.written}

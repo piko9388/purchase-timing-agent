@@ -1,0 +1,2 @@
+{"default": {"type": "approve"},
+ "events": {"e1": {"send_family_message": {"type": "edit", "edited_action": {"name": "send_family_message", "args": {"recipient": "가족(배우자)", "message": "가나몰 434,000원이야. 태블릿 이걸로 살게, 괜찮지?"}}}}}}

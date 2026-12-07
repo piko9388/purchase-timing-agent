@@ -1,0 +1,2 @@
+{"default": {"type": "approve"},
+ "events": {"e1": {"send_family_message": {"type": "reject", "message": "이건 내가 직접 말할게"}}}}

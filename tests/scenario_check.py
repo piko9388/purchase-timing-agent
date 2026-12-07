@@ -11,7 +11,7 @@ from purchase_agent.world import load_events
 
 REQUIRED_KEYS = ("run_id", "run_at", "clock_note", "event", "gate", "evidence", "tool_calls", "approvals",
                  "final_action", "reason", "thread_id", "pending_interrupts", "outcome")
-CODE_ONLY_ACTIONS = ("침묵", "보류", "구매 기록", "가격 보호 알림")
+CODE_ONLY_ACTIONS = ("침묵", "보류", "구매 기록", "가격 보호 알림", "마감 리마인더")
 READ_TOOLS = {"get_user_profile", "get_price_stats", "get_coupon_observations", "get_checkout_options",
               "get_previous_alerts", "get_rejection_history"}
 
@@ -30,13 +30,19 @@ def run(scenario: Path, tmp_path: Path) -> dict:
 
 
 def check_inventory(dirs: list[Path], minimum: int) -> set[str]:
-    """대조 대상이 0 이면 실패: 시나리오 수, 시나리오마다 기대값이 이벤트 수만큼."""
+    """대조 대상이 0 이면 실패: 시나리오 수, 시나리오마다 모든 이벤트에 기대값이 하나 이상.
+
+    물건이 둘인 시나리오에서는 프로필 변경 · 예약 시각(tick) 한 건이 물건마다 한 줄을 만들므로, 기대값 수는
+    이벤트 수 이상이고 이벤트 id 집합이 같아야 한다."""
     assert len(dirs) >= minimum, f"시나리오가 {len(dirs)}개뿐입니다(최소 {minimum})"
     actions = set()
     for s in dirs:
         exp = expected(s)
         assert exp, f"{s.name}: 기대값 0건"
-        assert len(exp) == len(load_events(s)), f"{s.name}: 기대값 수와 이벤트 수가 다릅니다"
+        events = load_events(s)
+        assert len(exp) >= len(events), f"{s.name}: 기대값 수가 이벤트 수보다 적습니다"
+        assert {e["event_id"] for e in exp} == {ev.get("id") for ev in events}, \
+            f"{s.name}: 기대값 이벤트 id 가 이벤트와 다릅니다"
         actions |= {e["final_action"] for e in exp if "final_action" in e}
     return actions
 
@@ -57,6 +63,9 @@ def check_scenario(scenario: Path, tmp_path: Path) -> dict:
     for rec, e in zip(recs, exp):
         where = f"{scenario.name}/{e['event_id']}"
         assert rec["event"]["id"] == e["event_id"], where
+        if "item_id" in e:
+            where += f"/{e['item_id']}"
+            assert rec["item_id"] == e["item_id"], f"{where}: 물건 {rec['item_id']}"
         if "final_action" in e:
             assert rec["final_action"] == e["final_action"], f"{where}: {rec['final_action']} — {rec['reason']}"
         if "final_action_in" in e:
@@ -98,6 +107,12 @@ def check_scenario(scenario: Path, tmp_path: Path) -> dict:
         if "consent_decision" in e:
             con = rec["state_after"]["consent"]
             assert con is not None and con["decision"] == e["consent_decision"], f"{where}: 동의 기록 {con}"
+        if e.get("no_style"):
+            assert not rec.get("style_note") and not rec["state_after"]["user_style"], \
+                f"{where}: 문구 선호가 생김 {rec.get('style_note')}"
+        if "style_has" in e:
+            assert any(e["style_has"] in n for n in rec["state_after"]["user_style"]), \
+                f"{where}: 문구 선호 {rec['state_after']['user_style']}"
         if "need_by" in e:
             assert rec["state_after"]["need_by"] == e["need_by"], f"{where}: need_by {rec['state_after']['need_by']}"
         if "family_message" in e:

@@ -1,4 +1,4 @@
-"""② 판단에 주는 도구: 읽기 6개 · 쓰기 2개(구매 준비 한 장 · 가족 답장 해석) · 승인 필요 2개(.ics 등록 · 가족 메시지).
+"""② 판단에 주는 도구: 읽기 6개 · 쓰기 3개(구매 준비 한 장 · 가족 답장 해석 · 문구 선호 기억) · 승인 필요 2개(.ics 등록 · 가족 메시지).
 
 승인 필요 도구는 실제로 보내지 않고 outbox/ 에 파일로만 남긴다. 승인 관문(interrupt_on)은 사용자 본인의 승인이다.
 가족의 답은 승인 관문이 아니라 family_reply 이벤트로 들어오고, record_family_decision 으로 해석한다.
@@ -8,7 +8,9 @@
 
 from __future__ import annotations
 
+import html
 import json
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -20,15 +22,16 @@ from langchain_core.tools import ToolException, tool
 from pydantic import BaseModel, Field
 
 from . import checks
-from .config import LOCAL_TZ, judgment_checks
+from .config import EVIDENCE_STALE_DAYS, LOCAL_TZ, STYLE_MAX_NOTES, USUAL_WINDOW_DAYS, judgment_checks, style_memory
 from .gate import GateResult, active_consent, classify_rejection
-from .world import World, josa, parse_date, won
+from .world import World, fmt_time, josa, parse_date, parse_time, won
 
 READ_TOOLS = ("get_user_profile", "get_price_stats", "get_coupon_observations", "get_checkout_options",
               "get_previous_alerts", "get_rejection_history")
 APPROVAL_TOOLS = ("register_sale_end_ics", "send_family_message")
-CARD_EVENT_TOOLS = READ_TOOLS + ("write_purchase_card",) + APPROVAL_TOOLS
+CARD_EVENT_TOOLS = READ_TOOLS + ("write_purchase_card", "remember_style") + APPROVAL_TOOLS
 FAMILY_EVENT_TOOLS = READ_TOOLS + ("record_family_decision",)
+STYLE_PHASE_TOOLS = ("remember_style",)
 REJECTED_PREFIX = "User rejected the tool call"
 MESSAGE_REWRITES = 1  # 사용자가 가족 메시지를 거절한 뒤 문구를 고쳐 다시 묻는 횟수(같은 이벤트)
 
@@ -46,6 +49,10 @@ class EventContext:
     written: list[str] = field(default_factory=list)
     family_decision: dict | None = None  # 검증을 통과한 가족 결정(family_reply 이벤트)
     card_view: dict | None = None  # 카드를 다시 그릴 때 쓰는 값(option · stats · need_by)
+    # 사용자가 이번 이벤트에서 가족 메시지를 거절(reject) · 직접 고친(edit) 기록. remember_style 의 선행 조건
+    message_feedback: list[dict] = field(default_factory=list)
+    style_note: dict | None = None  # 이번 이벤트에서 기억한 문구 선호
+    phase: str = "main"  # main | style(문구 선호 요약 단계: remember_style 만 보임)
 
     @property
     def is_family_reply(self) -> bool:
@@ -53,6 +60,8 @@ class EventContext:
 
     @property
     def allowed_tools(self) -> tuple[str, ...]:
+        if self.phase == "style":
+            return STYLE_PHASE_TOOLS
         return FAMILY_EVENT_TOOLS if self.is_family_reply else CARD_EVENT_TOOLS
 
     @property
@@ -92,6 +101,14 @@ class PurchaseCard(BaseModel):
     family_message: str | None = Field(default=None, description=(
         "지금 사기이고 가족 동의가 아직 없을 때 send_family_message 로 보낼 메시지 초안(카드에 미리보기로 실림). "
         "결제가는 결제가끼리(90일 평소 결제가)만 견주고, 금액은 도구 값이나 그 차이만. 기다리기 · 가족 동의 뒤에는 null"))
+
+
+class StyleNote(BaseModel):
+    """사용자가 가족 메시지 문구에서 바라는 점(한 줄)."""
+
+    note: str = Field(description=(
+        "사용자가 가족 메시지를 거절한 사유나 직접 고친 문구와 원래 초안의 차이에서 읽은 문구 선호 한 줄(60자 이하). "
+        "예: 「존댓말 빼고 짧게」, 「금액 앞에 판매처 먼저」. 숫자 · 금액 · 이름 · 연락처 · 판단 지시(승인 · 결제 등)는 쓰지 않는다"))
 
 
 class FamilyDecision(BaseModel):
@@ -282,15 +299,44 @@ def todo_steps(card: dict, option: dict) -> list[str]:
     return out
 
 
+def _obs(at: str | None, now: datetime | None) -> str:
+    """관찰 시각 표시. EVIDENCE_STALE_DAYS 보다 오래됐으면 「오래됨」을 붙인다."""
+    if not at:
+        return "관찰 시각 없음"
+    text = f"관찰 {at.replace('T', ' ')}"
+    if now is not None:
+        when = parse_time(at) if "T" in at else datetime.combine(parse_date(at), datetime.min.time())
+        if (now - when).total_seconds() / 86400 > EVIDENCE_STALE_DAYS:
+            text += " · 오래됨"
+    return text
+
+
+def key_numbers(card: dict, cap: int | None) -> list[str]:
+    """카드 맨 위 핵심 숫자 세 개: 결제 예상가 · 상한 대비 · 마감."""
+    final = card["final_price"]
+    if cap is None:
+        vs = "상한 없음"
+    elif final <= cap:
+        vs = f"상한 대비 {won(cap - final)} 낮음"
+    else:
+        vs = f"상한 대비 {won(final - cap)} 높음"
+    deadline = f"마감 {_mmdd(card['sale_end'])} 23:59" if card.get("sale_end") else "마감 정보 없음"
+    return [f"결제 예상가 {won(final)}", vs, deadline]
+
+
 def render_card(card: dict, option: dict, stats: dict, mode: str, need_by: str | None = None,
-                family: dict | None = None) -> str:
-    """구매 준비 한 장. family: 가족 메시지 상태({"status": ..., "text": ...}), 없으면 카드의 초안을 미리보기로."""
+                family: dict | None = None, now: datetime | None = None) -> str:
+    """구매 준비 한 장. family: 가족 메시지 상태({"status": ..., "text": ...}), 없으면 카드의 초안을 미리보기로.
+
+    카드 규율: 맨 위 핵심 숫자는 세 개(결제 예상가 · 상한 대비 · 마감), 근거 수치마다 관찰 시각(또는 기간 · 설정값),
+    EVIDENCE_STALE_DAYS 넘은 관찰은 「오래됨」."""
     title = {"correction": "(정정)", "consented": "(가족 동의 · 결제 안내)"}.get(mode, "")
     verdict = "지금 사기" if card["decision"] == "buy_now" else "기다리기"
     usual = stats["usual_price_90d"]
     usual_card = stats.get("usual_card_price_90d")
     low = stats["all_time_low"]
-    lines = [f"# 구매 준비 한 장{title} — {stats['name']}", "", f"**{headline(card, option)}**", ""]
+    lines = [f"# 구매 준비 한 장{title} — {stats['name']}", "", f"**{headline(card, option)}**", "",
+             "핵심: " + " · ".join(key_numbers(card, stats.get("buy_cap"))), ""]
     if mode == "consented" and card["decision"] == "buy_now":
         if card.get("consent_note"):
             lines += [f"> {card['consent_note']}", ">"]
@@ -300,7 +346,6 @@ def render_card(card: dict, option: dict, stats: dict, mode: str, need_by: str |
     lines += [
         f"- 판단: **{verdict}**",
         f"- 권하는 판매처: {card['seller']} (받기까지 {option['delivery_days']}일, 도착 예정 {option.get('arrive_on') or '-'})",
-        f"- 최종 결제 예상가: **{won(card['final_price'])}**",
         f"- 판매처 링크(합성 주소): {option.get('url') or '-'}",
     ]
     if need_by and option.get("arrive_on"):
@@ -314,22 +359,37 @@ def render_card(card: dict, option: dict, stats: dict, mode: str, need_by: str |
             lines.append(f"{i}. {st['step']}: -{won(st['discount'])} → {won(st['after'])}")
         else:
             lines.append(f"{i}. {st['step']}: {won(st['amount'])}")
-    lines += ["", "## 근거"]
+    period = ""
+    if now is not None:
+        period = f"기간 {(now - timedelta(days=USUAL_WINDOW_DAYS)).date()}~{now.date()}"
+    lines += ["", f"## 근거(관찰 시각, {EVIDENCE_STALE_DAYS}일 넘으면 「오래됨」)",
+              f"- {card['seller']} 판매가 {won(option['list_price'])}({_obs(option.get('price_at'), now)})"]
+    for st in option["steps"]:
+        if st["step"].startswith("쿠폰"):
+            lines.append(f"- {st['step']} -{won(st['discount'])}({_obs(st.get('observed_at'), now)})")
     if usual_card:
         lines.append(f"- 90일 평소 결제가(일별 최저 「판매가 - 보유 카드 상시 할인」의 중앙값, 쿠폰 제외) "
-                     f"{won(usual_card)} 대비 {(card['final_price'] - usual_card) / usual_card * 100:+.1f}%")
+                     f"{won(usual_card)} 대비 {(card['final_price'] - usual_card) / usual_card * 100:+.1f}%({period})")
     if usual:
-        lines.append(f"- 90일 평소가(일별 최저 판매가의 중앙값, 쿠폰 · 카드 반영 전): {won(usual)}")
+        lines.append(f"- 90일 평소가(일별 최저 판매가의 중앙값, 쿠폰 · 카드 반영 전): {won(usual)}({period})")
     if low:
-        lines.append(f"- 역대 최저 판매가(쿠폰 · 카드 반영 전): {won(low)}({stats['all_time_low_date']})")
+        lines.append(f"- 역대 최저 판매가(쿠폰 · 카드 반영 전): {won(low)}({_obs(stats['all_time_low_date'], now)})")
     if stats.get("target_price"):
-        lines.append(f"- 목표가 {won(stats['target_price'])} 대비 {card['final_price'] - stats['target_price']:+,}원")
+        lines.append(f"- 목표가 {won(stats['target_price'])} 대비 {card['final_price'] - stats['target_price']:+,}원(설정값)")
     if stats.get("budget_max"):
-        lines.append(f"- 예산 상한 {won(stats['budget_max'])} 대비 {card['final_price'] - stats['budget_max']:+,}원")
+        lines.append(f"- 예산 상한 {won(stats['budget_max'])} 대비 {card['final_price'] - stats['budget_max']:+,}원(설정값)")
     if card.get("sale_end"):
         lines.append(f"- 세일 · 쿠폰 종료(둘 중 이른 날): {card['sale_end']}")
     if card.get("suggested_target"):
-        lines.append(f"- 제안 목표가: {won(card['suggested_target'])}")
+        lines.append(f"- 제안 목표가: {won(card['suggested_target'])}(설정값)")
+    others = [(s, p) for s, p in sorted((stats.get("current_prices") or {}).items()) if s != card["seller"]]
+    if others:
+        lines += ["", "## 다른 판매처(관찰 시각)"]
+        for s, p in others:
+            if p.get("status") == "sold_out" or p.get("price") is None:
+                lines.append(f"- {s}: 품절({_obs(p.get('at'), now)})")
+            else:
+                lines.append(f"- {s} 판매가 {won(p['price'])}({_obs(p.get('at'), now)})")
     lines += ["", "## 이유", card["reason"]]
     if card.get("tradeoff_note"):
         lines += ["", "## 값과 도착일", card["tradeoff_note"]]
@@ -341,15 +401,107 @@ def render_card(card: dict, option: dict, stats: dict, mode: str, need_by: str |
         lines += ["", "## 가족 메시지"]
         if mode == "consented":
             lines.append("- 보내지 않음: 가족이 이미 동의했습니다(가족에게 다시 묻지 않음).")
-        elif family:
-            lines.append(f"- 상태: {family['status']}")
-            if family.get("text"):
-                lines += ["", "> " + family["text"].replace("\n", "\n> ")]
-        elif card.get("family_message"):
-            lines += ["- 상태: 미리보기(사용자 승인 전)", "", "> " + card["family_message"].replace("\n", "\n> ")]
         else:
-            lines.append("- 초안 없음")
+            if card.get("style_applied"):
+                lines.append("- 기억한 문구 선호: " + " / ".join(f"「{n}」" for n in card["style_applied"]))
+            if family:
+                lines.append(f"- 상태: {family['status']}")
+                if family.get("text"):
+                    lines += ["", "> " + family["text"].replace("\n", "\n> ")]
+            elif card.get("family_message"):
+                lines += ["- 상태: 미리보기(사용자 승인 전)", "", "> " + card["family_message"].replace("\n", "\n> ")]
+            else:
+                lines.append("- 초안 없음")
     return "\n".join(lines) + "\n"
+
+
+_BOLD = re.compile(r"\*\*(.+?)\*\*")
+_HTML_STYLE = """
+:root { color-scheme: light; --ink: #1b1d21; --muted: #5b6270; --line: #e3e6ea; --accent: #0b5cad; --bg: #ffffff; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  word-break: keep-all; overflow-wrap: anywhere; }
+main { max-width: 34rem; margin: 0 auto; padding: 20px 16px 40px; }
+h1 { font-size: 1.15rem; margin: 0 0 12px; }
+h2 { font-size: 1rem; margin: 22px 0 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+p.head { font-size: 1.2rem; font-weight: 700; margin: 0 0 10px; }
+ul.key { list-style: none; padding: 0; margin: 0 0 14px; display: flex; flex-wrap: wrap; gap: 8px; }
+ul.key li { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-weight: 600; }
+ul, ol { padding-left: 1.3rem; margin: 6px 0; }
+li { margin: 2px 0; }
+blockquote { margin: 8px 0; padding: 8px 12px; border-left: 3px solid var(--accent); background: #f4f7fb; }
+.stale { color: #a33; }
+"""
+
+
+def _inline(text: str) -> str:
+    out = _BOLD.sub(lambda m: f"<strong>{m.group(1)}</strong>", html.escape(text, quote=False))
+    return out.replace("오래됨", '<span class="stale">오래됨</span>')
+
+
+def card_html(md: str) -> str:
+    """카드 md(이 모듈이 쓰는 좁은 문법)를 외부 글꼴 · CDN 없는 단일 HTML 파일로 바꾼다. 휴대폰 폭에서 읽히게."""
+    lines = md.splitlines()
+    title = lines[0].removeprefix("# ") if lines else "구매 준비 한 장"
+    body, open_list = [], None
+
+    def close():
+        nonlocal open_list
+        if open_list:
+            body.append(f"</{open_list}>")
+            open_list = None
+
+    for line in lines:
+        if line.startswith("# "):
+            close()
+            body.append(f"<h1>{_inline(line[2:])}</h1>")
+        elif line.startswith("## "):
+            close()
+            body.append(f"<h2>{_inline(line[3:])}</h2>")
+        elif line.startswith("핵심: "):
+            close()
+            body.append('<ul class="key">' + "".join(f"<li>{_inline(x)}</li>" for x in line[4:].split(" · ")) + "</ul>")
+        elif line.startswith("- "):
+            if open_list != "ul":
+                close()
+                body.append("<ul>")
+                open_list = "ul"
+            body.append(f"<li>{_inline(line[2:])}</li>")
+        elif re.match(r"^\d+\. ", line):
+            if open_list != "ol":
+                close()
+                body.append("<ol>")
+                open_list = "ol"
+            body.append(f"<li>{_inline(line.split('. ', 1)[1])}</li>")
+        elif line.startswith(">"):
+            close()
+            text = line.lstrip(">").strip()
+            if text:
+                body.append(f"<blockquote>{_inline(text)}</blockquote>")
+        elif line.startswith("**") and line.endswith("**"):
+            close()
+            body.append(f'<p class="head">{_inline(line[2:-2])}</p>')
+        elif line.strip():
+            close()
+            body.append(f"<p>{_inline(line)}</p>")
+        else:
+            close()
+    close()
+    return ("<!doctype html>\n<html lang=\"ko\">\n<head>\n<meta charset=\"utf-8\">\n"
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
+            f"<title>{html.escape(title)}</title>\n<style>{_HTML_STYLE}</style>\n</head>\n<body>\n<main>\n"
+            + "\n".join(body) + "\n</main>\n</body>\n</html>\n")
+
+
+def write_card_files(outbox: Path, stem: str, card: dict, md: str) -> list[str]:
+    """카드 md · json · html 세 파일을 쓴다(같은 내용, html 은 휴대폰 화면 · 캡처용)."""
+    outbox.mkdir(parents=True, exist_ok=True)
+    paths = {ext: outbox / f"{stem}-card.{ext}" for ext in ("md", "json", "html")}
+    paths["md"].write_text(md, encoding="utf-8")
+    paths["json"].write_text(_dump(card), encoding="utf-8")
+    paths["html"].write_text(card_html(md), encoding="utf-8")
+    return [str(paths[k]) for k in ("md", "json", "html")]
 
 
 def make_tools(ctx: EventContext) -> list:
@@ -484,17 +636,16 @@ def make_tools(ctx: EventContext) -> list:
         card["headline"] = headline(card, option)
         card["todo"] = todo_steps(card, option) if card["decision"] == "buy_now" else []
         card["url"] = option.get("url")
+        card["key_numbers"] = key_numbers(card, cap)
+        card["style_applied"] = [n["note"] for n in world.state.get("user_style", [])] or None
         if ctx.gate.mode == "consented":
             card["consent_note"] = ctx.gate.reasons[0] if ctx.gate.reasons else None
         ctx.card = card
         ctx.card_view = {"option": option, "stats": stats, "need_by": world.need_by()}
-        ctx.outbox.mkdir(parents=True, exist_ok=True)
-        md = ctx.outbox / f"{ctx.file_stem()}-card.md"
-        md.write_text(render_card(card, option, stats, ctx.gate.mode, world.need_by()), encoding="utf-8")
-        js = ctx.outbox / f"{ctx.file_stem()}-card.json"
-        js.write_text(_dump(card), encoding="utf-8")
-        ctx.written += [str(md), str(js)]
-        return f"카드를 썼습니다: {md.name}"
+        md = render_card(card, option, stats, ctx.gate.mode, world.need_by(), now=world.now)
+        files = write_card_files(ctx.outbox, ctx.file_stem(), card, md)
+        ctx.written += [f for f in files if f not in ctx.written]
+        return f"카드를 썼습니다: {Path(files[0]).name}"
 
     @tool(args_schema=FamilyDecision)
     def record_family_decision(**kwargs) -> str:
@@ -530,6 +681,29 @@ def make_tools(ctx: EventContext) -> list:
         if f.get("need_by"):
             out += f", 받아야 하는 날 {f['need_by']}"
         return out + "."
+
+    @tool(args_schema=StyleNote)
+    def remember_style(note: str) -> str:
+        """사용자가 이번 이벤트에서 가족 메시지를 문구 문제로 거절했거나 직접 고쳤을 때만 부른다.
+        거절 사유나 원래 초안과 고친 문구의 차이에서 사용자가 바라는 문구 선호를 한 줄로 남긴다(예: 「존댓말 빼고 짧게」).
+        다음 이벤트부터 가족 메시지 초안을 쓸 때 과제(user_style)로 주어진다. 문구 문제가 아닌 거절이면 부르지 않는다.
+        코드가 길이 · 금지어(판단 지시) · 숫자 · 연락처 · 주소 패턴을 확인한다."""
+        if ctx.is_family_reply:
+            raise ToolException("오류: remember_style 은 가족 답장 이벤트에서 쓰지 않습니다.")
+        if not ctx.message_feedback:
+            raise ToolException("오류: 이번 이벤트에서 사용자가 가족 메시지를 거절하거나 고친 적이 없습니다. "
+                                "근거 없는 선호를 남기지 않습니다.")
+        if judgment_checks() and (problems := checks.style_note_problems(note)):
+            raise ToolException("오류: 문구 선호를 남기지 않았습니다. " + " ".join(problems))
+        note = " ".join(note.split())
+        entry = {"note": note, "at": fmt_time(world.now), "event_id": ctx.event.get("id"),
+                 "source": ctx.message_feedback[-1]["type"]}
+        ctx.style_note = entry
+        if not style_memory():  # 결함본 시험 전용: 저장하지 않음
+            return "문구 선호 기억이 꺼져 있어 저장하지 않았습니다."
+        notes = [n for n in world.state.setdefault("user_style", []) if n["note"] != note] + [entry]
+        world.state["user_style"] = notes[-STYLE_MAX_NOTES:]
+        return f"문구 선호를 기억했습니다: 「{note}」. 다음 가족 메시지 초안부터 반영합니다."
 
     def _require_card(name: str, args: dict) -> dict:
         """도구 본문의 마지막 확인(사람이 인자를 고친 경우 포함)."""
@@ -572,7 +746,7 @@ def make_tools(ctx: EventContext) -> list:
 
     tools = [get_price_stats, get_coupon_observations, get_checkout_options, get_previous_alerts,
              get_user_profile, get_rejection_history, write_purchase_card, record_family_decision,
-             register_sale_end_ics, send_family_message]
+             remember_style, register_sale_end_ics, send_family_message]
     for t in tools:
         t.handle_tool_error = True
         t.handle_validation_error = _validation_message

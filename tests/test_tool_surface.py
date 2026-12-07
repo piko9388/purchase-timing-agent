@@ -1,6 +1,7 @@
 """모델에 제시되는 도구가 이 에이전트의 도구 열 개 중 그 이벤트에 맞는 것뿐인지 확인한다.
 
-가격 · 쿠폰 · 프로필 이벤트: 읽기 6 · 카드 쓰기 · 승인 2(9개). 가족 답장 이벤트: 읽기 6 · record_family_decision(7개).
+가격 · 쿠폰 · 프로필 이벤트: 읽기 6 · 카드 쓰기 · 문구 선호 기억 · 승인 2(10개). 가족 답장 이벤트: 읽기 6 ·
+record_family_decision(7개). 4단계에서 remember_style 이 더해져 도구가 열한 개가 됐다.
 
 Deep Agents 는 파일 · execute · task 같은 기본 도구를 늘 붙인다. ToolGuard 미들웨어가 그것을
 거르는지 보고, 거르지 않는 결함본에서는 이 검사가 실제로 기본 도구를 잡아내는지도 함께 본다.
@@ -17,7 +18,7 @@ from purchase_agent.tools import APPROVAL_TOOLS
 
 READ_TOOLS = {"get_user_profile", "get_price_stats", "get_coupon_observations", "get_checkout_options",
               "get_previous_alerts", "get_rejection_history"}
-OWN = READ_TOOLS | {"write_purchase_card", "record_family_decision"} | set(APPROVAL_TOOLS)
+OWN = READ_TOOLS | {"write_purchase_card", "record_family_decision", "remember_style"} | set(APPROVAL_TOOLS)
 CARD_EVENT = OWN - {"record_family_decision"}
 FAMILY_EVENT = READ_TOOLS | {"record_family_decision"}
 BUILTIN_SAMPLE = {"ls", "read_file", "write_file", "edit_file", "task"}
@@ -53,7 +54,7 @@ def _bound_after_replay(tmp_path, scenario=SCENARIO, upto=None):
 def test_only_own_tools_offered(tmp_path):
     bound = _bound_after_replay(tmp_path)
     assert bound, "모델에 제시된 도구를 재지 못함(0건)"
-    assert len(OWN) == 10
+    assert len(OWN) == 11
     assert bound == CARD_EVENT, f"남은 것 {sorted(bound - CARD_EVENT)} · 빠진 것 {sorted(CARD_EVENT - bound)}"
 
 

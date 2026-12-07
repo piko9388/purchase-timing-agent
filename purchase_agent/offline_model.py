@@ -10,6 +10,10 @@ LangChain 채팅 모델 인터페이스(BaseChatModel)를 따르고, 대화 기�
 - 이력: 지난 알림 · 가족 답장 기록이 있으면 history_note 를 도구 값으로 쓴다.
 - 가족 메시지 초안: 결제 예상가를 90일 평소 결제가(결제가끼리)와 견준다.
 - 사용자가 가족 메시지를 문구 문제(말투 · 표현 등)로 거절하면 한 번만 고쳐 다시 묻는다.
+- 문구 선호: 거절 사유의 낱말(딱딱 · 길어 …)이나 원래 초안과 고친 문구의 차이(존댓말 · 길이 · 판매처를 앞에)에서
+  한 줄 선호를 만들어 remember_style 을 부른다. 과제에 user_style 이 있으면 초안에 반영한다(반말 · 짧게 · 판매처 먼저).
+- 푸시 문구 추출(ingest): 알려진 판매처 · 물건 이름(별칭)을 찾고, 금액 앞뒤 낱말(쿠폰 · 할인 · 적용가 · 정가)로
+  판매가 · 쿠폰 할인을 가르고, 「12/14」 「12월 14일」 「12.14」 꼴 날짜를 종료일로 본다(정규식 수준).
 - 가족 답장 해석: 답장 문장에서 금액(「41만 원」) · 날짜 표현(「이번 달」 · 「다음 달」 · 「다음 주 월급」 · 「20일 전」) ·
   허락 표현(「좋아」 · 「바로 사」)을 뽑고, 나머지는 gate.classify_rejection 의 문자열 규칙으로 거절 범주를 정한다.
 """
@@ -25,9 +29,11 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
-from .checks import FOLLOWUP_CATEGORIES, default_budget_target, parse_won_amounts
+from .checks import FOLLOWUP_CATEGORIES, default_budget_target, parse_won_amounts, won_amount_spans
 from .gate import classify_rejection
 
+STYLE_PROMPT_HEAD = "문구 선호 요약:"  # agent.STYLE_PROMPT_HEAD 와 같아야 함(시험이 확인)
+INGEST_HEAD = "푸시 문구 추출:"  # ingest.INGEST_HEAD 와 같아야 함(시험이 확인)
 READ_TOOLS = ("get_user_profile", "get_price_stats", "get_coupon_observations", "get_checkout_options",
               "get_previous_alerts", "get_rejection_history")
 REJECTED_PREFIX = "User rejected the tool call"
@@ -110,6 +116,24 @@ def _history_note(prev: dict | None, rej: dict | None, final: int, consent: dict
     return " ".join(parts) or None
 
 
+def draft_message(name: str, chosen: dict, final: int, usual_card: int | None, styles: list[str]) -> str:
+    """가족 메시지 초안. styles(사용자 문구 선호)에서 반말 · 짧게 · 판매처 먼저만 읽는 단순 규칙."""
+    casual = any("존댓말 빼" in st or "반말" in st for st in styles)
+    short = any("짧" in st for st in styles)
+    seller_first = any("판매처" in st and ("먼저" in st or "앞" in st) for st in styles)
+    end = "" if casual else "요"
+    if seller_first:
+        text = f"{chosen['seller']} {_won(final)}, {name} 사려고 해{end}."
+    else:
+        text = f"{name}, {chosen['seller']}에서 {_won(final)}에 사려고 해{end}"
+        if not short and usual_card and usual_card > final:
+            text += f"(90일 평소 결제가 {_won(usual_card)}보다 {_won(usual_card - final)} 낮아{end})"
+        text += "."
+    if not short and chosen.get("sale_end"):
+        text += f" {chosen['sale_end']}까지래{end}."
+    return text + (" 괜찮아?" if casual else " 괜찮을까요?")
+
+
 def judge(task: dict, reads: dict[str, Any]) -> dict:
     """읽기 도구 결과로 카드 인자를 만든다."""
     profile = reads["get_user_profile"]
@@ -143,11 +167,7 @@ def judge(task: dict, reads: dict[str, Any]) -> dict:
         why += f" 지금 사기 상한(min(목표가, 예산)) {_won(cap)}보다 {_won(final - cap)} 높아 기다리기를 권합니다."
     message = None
     if buy and task.get("mode") != "consented":
-        name = stats["name"]
-        until = f" {chosen['sale_end']}까지래요." if chosen.get("sale_end") else ""
-        compare = (f"(90일 평소 결제가 {_won(usual_card)}보다 {_won(usual_card - final)} 낮아요)"
-                   if usual_card and usual_card > final else "")
-        message = f"{name}, {chosen['seller']}에서 {_won(final)}에 사려고 해요{compare}.{until} 괜찮을까요?"
+        message = draft_message(stats["name"], chosen, final, usual_card, task.get("user_style") or [])
     card = {
         "item_id": task["item_id"],
         "family_message": message,
@@ -248,6 +268,103 @@ def rewrite_message(message: str) -> str:
     return f"{head}. 어때요?"
 
 
+def _polite(text: str) -> bool:
+    return any(w.rstrip(".?!").endswith(("요", "니다")) for w in re.split(r"[.?!]\s*", text or "") if w.strip())
+
+
+def style_from_feedback(feedback: list[dict], sellers: list[str]) -> str | None:
+    """사용자의 거절 사유 · 수정에서 문구 선호 한 줄을 만든다(대역 모델의 단순 규칙). 문구 문제가 아니면 None."""
+    for fb in reversed(feedback):
+        if fb.get("type") == "edit" and fb.get("edited") and fb.get("original"):
+            orig, new = fb["original"], fb["edited"]
+            parts = []
+            if _polite(orig) and not _polite(new):
+                parts.append("존댓말 빼고")
+            if len(new) < len(orig) * 0.8:
+                parts.append("짧게")
+            first_amount = re.search(r"\d", new)
+            head = new[:first_amount.start()] if first_amount else new
+            if any(head.lstrip().startswith(sl) for sl in sellers):
+                parts.append("판매처를 먼저")
+            if any(w in new and w not in orig for w in ("내일", "받을", "도착")):
+                parts.append("받는 날을 먼저 말함")
+            if parts:
+                return " · ".join(parts)
+        if fb.get("type") == "reject":
+            why = fb.get("reason") or ""
+            if "딱딱" in why or "말투" in why:
+                return "딱딱하지 않게 부드러운 말투로"
+            if "길어" in why or "길다" in why:
+                return "짧게"
+            if any(w in why for w in ("표현", "문구", "어색", "다시 써")):
+                return "자연스러운 표현으로"
+    return None
+
+
+# ---- 푸시 문구 추출(ingest, 정규식 수준) ----
+_DATE_SLASH = re.compile(r"(?<!\d)(\d{1,2})\s*[/.]\s*(\d{1,2})(?!\d)")
+_DATE_KO = re.compile(r"(\d{1,2})\s*월\s*(\d{1,2})\s*일")
+_DISCOUNT_WORDS = ("쿠폰", "할인")
+_APPLIED_WORDS = ("적용가", "쿠폰가", "최종가", "최종")
+_LIST_WORDS = ("정가", "원가")
+
+
+def _find_name(text: str, entries: list[dict], key: str) -> str | None:
+    flat = " ".join(text.split())
+    hits = []
+    for e in entries:
+        for n in [e[key], *(e.get("aliases") or []), *([e["name"]] if key == "id" else [])]:
+            pos = flat.find(n) if n else -1
+            if pos >= 0:
+                hits.append((pos, e[key]))
+    return min(hits)[1] if hits else None
+
+
+def _date(text: str, today: date) -> str | None:
+    for pat in (_DATE_KO, _DATE_SLASH):
+        for m in pat.finditer(text):
+            month, day = int(m.group(1)), int(m.group(2))
+            if not (1 <= month <= 12 and 1 <= day <= 31):
+                continue
+            year = today.year + (1 if month < today.month else 0)
+            try:
+                return date(year, month, day).isoformat()
+            except ValueError:
+                continue
+    if "오늘만" in text or "오늘까지" in text:
+        return today.isoformat()
+    return None
+
+
+def offline_extract(text: str, known: dict, today: date) -> dict:
+    """대역 모델의 단순 추출: 판매처 · 물건 이름(별칭), 금액 앞 낱말로 판매가 · 쿠폰 할인 · 적용가 · 정가를 가른다."""
+    seller = _find_name(text, known.get("known_sellers") or [], "name")
+    item = _find_name(text, known.get("known_items") or [], "id")
+    spans = won_amount_spans(text)
+    if "품절" in text and not spans:
+        return {"item_id": item, "seller": seller, "price": None, "coupon_discount": None, "coupon_label": None,
+                "sale_end": None, "sold_out": True, "note": "품절 안내로 읽었습니다."}
+    price = discount = applied = None
+    for value, start, end in spans:
+        before, after = text[max(0, start - 8):start], text[end:end + 6]
+        if any(w in before for w in _LIST_WORDS):
+            continue
+        if any(w in before for w in _APPLIED_WORDS):
+            applied = applied or value
+        elif any(w in before for w in _DISCOUNT_WORDS) or "할인" in after:
+            discount = discount or value
+        elif price is None:
+            price = value
+    if applied is not None and price is not None and discount is None and applied < price:
+        discount = price - applied
+    label = f"{seller} 쿠폰(푸시)" if seller else None
+    note = ("금액이 없어 가격 관찰로 읽지 못했습니다." if price is None and discount is None
+            else "판매가 · 쿠폰 할인 · 종료일을 금액 앞뒤 낱말로 읽었습니다.")
+    return {"item_id": item, "seller": seller, "price": price, "coupon_discount": discount,
+            "coupon_label": label if discount else None, "sale_end": _date(text, today), "sold_out": False,
+            "note": note}
+
+
 def _user_rejection_reason(m: ToolMessage) -> str | None:
     text = str(m.content)
     if m.status != "error" or not text.startswith(REJECTED_PREFIX):
@@ -292,7 +409,39 @@ class OfflinePolicyModel(BaseChatModel):
         return AIMessage(content=("가족 답장을 기록했습니다: " if last.status != "error" else "가족 답장을 기록하지 못했습니다: ")
                          + str(last.content))
 
+    def _style(self, messages: list[BaseMessage]) -> AIMessage | None:
+        """문구 선호 요약 단계(agent.style_prompt)면 remember_style 을 부르거나 이유를 답한다. 아니면 None."""
+        idx = max((i for i, m in enumerate(messages) if isinstance(m, HumanMessage)), default=None)
+        if idx is None or not str(messages[idx].content).startswith(STYLE_PROMPT_HEAD):
+            return None
+        after = messages[idx + 1:]
+        done = [m for m in after if isinstance(m, ToolMessage) and m.name == "remember_style"]
+        if done:
+            return AIMessage(content=str(done[-1].content))
+        match = _JSON_BLOCK.search(str(messages[idx].content))
+        payload = json.loads(match.group(1)) if match else {}
+        note = style_from_feedback(payload.get("feedback") or [], payload.get("sellers") or [])
+        if note is None:
+            return AIMessage(content="문구 문제가 아닌 거절이라 문구 선호를 남기지 않습니다.")
+        return AIMessage(content="", tool_calls=[{"name": "remember_style", "args": {"note": note},
+                                                  "id": f"style-{len(messages)}"}])
+
+    def _ingest(self, messages: list[BaseMessage]) -> AIMessage | None:
+        """푸시 문구 추출 과제(ingest.task_text)면 extract_event 를 한 번 부른다. 검증 실패를 받으면 고치지 못하고 멈춘다."""
+        first = next((m for m in messages if isinstance(m, HumanMessage)), None)
+        if first is None or not str(first.content).startswith(INGEST_HEAD):
+            return None
+        if any(isinstance(m, ToolMessage) for m in messages):
+            return AIMessage(content="원문에서 더 고칠 수 있는 값을 찾지 못했습니다.")
+        payload = json.loads(_JSON_BLOCK.search(str(first.content)).group(1))
+        args = offline_extract(payload["text"], payload, date.fromisoformat(payload["today"]))
+        return AIMessage(content="", tool_calls=[{"name": "extract_event", "args": args, "id": "extract-1"}])
+
     def _next(self, messages: list[BaseMessage]) -> AIMessage:
+        if (ingested := self._ingest(messages)) is not None:
+            return ingested
+        if (styled := self._style(messages)) is not None:
+            return styled
         task, tail = _task(messages)
         item = task.get("item_id")
         calls_made = [tc for m in tail if isinstance(m, AIMessage) for tc in m.tool_calls]

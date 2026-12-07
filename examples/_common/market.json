@@ -1,8 +1,8 @@
 {
-  "_note": "가상의 판매처 · 카드입니다. delivery_days 는 주문부터 받기까지 걸리는 날 수입니다. product_url 은 합성 주소(.example)이며 실제로 열리지 않습니다.",
+  "_note": "가상의 판매처 · 카드입니다. delivery_days 는 주문부터 받기까지 걸리는 날 수입니다. product_url 은 합성 주소(.example)이며 실제로 열리지 않습니다. aliases 는 푸시 문구(ingest)에서 판매처를 알아보는 별칭입니다.",
   "sellers": {
-    "가나몰": {"delivery_days": 4, "product_url": "https://ganamall.example/p/{item_id}", "card_offers": [{"card": "A카드", "percent": 5, "max_won": 20000}]},
-    "다라마켓": {"delivery_days": 1, "product_url": "https://daramarket.example/goods/{item_id}", "card_offers": [{"card": "B카드", "percent": 7, "max_won": 30000}]},
-    "바사스토어": {"delivery_days": 2, "product_url": "https://basastore.example/item/{item_id}", "card_offers": []}
+    "가나몰": {"aliases": ["GANA몰", "가나 몰"], "delivery_days": 4, "product_url": "https://ganamall.example/p/{item_id}", "card_offers": [{"card": "A카드", "percent": 5, "max_won": 20000}]},
+    "다라마켓": {"aliases": ["다라 마켓", "DARA마켓"], "delivery_days": 1, "product_url": "https://daramarket.example/goods/{item_id}", "card_offers": [{"card": "B카드", "percent": 7, "max_won": 30000}]},
+    "바사스토어": {"aliases": ["바사 스토어"], "delivery_days": 2, "product_url": "https://basastore.example/item/{item_id}", "card_offers": []}
   }
 }

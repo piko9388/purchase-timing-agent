@@ -148,6 +148,8 @@ class World:
         state.setdefault("pending_family", {})
         state.setdefault("purchased", {})
         state.setdefault("profile_overrides", {})
+        state.setdefault("reminders", [])
+        state.setdefault("user_style", [])
         profile = {k: v for k, v in _load_json(scenario, "profile.json").items() if not k.startswith("_")}
         # 가족 답장으로 정해진 값(need_by 등)은 상태에 남아 프로필을 덮는다
         profile.update(state["profile_overrides"])
@@ -166,9 +168,16 @@ class World:
         return self.now.date().isoformat()
 
     # ---- 상한 · 선호 ----
+    def budget(self, item_id: str) -> int | None:
+        """이 물건의 예산 상한: 프로필 item_budgets 에 물건별 값이 있으면 그것, 없으면 budget_max."""
+        per_item = self.profile.get("item_budgets") or {}
+        if per_item.get(item_id) is not None:
+            return per_item[item_id]
+        return self.profile.get("budget_max")
+
     def cap(self, item_id: str) -> int | None:
         """지금 사기 상한 = min(목표가, 예산 상한). 둘 다 없으면 None(상한 없음)."""
-        values = [v for v in (self.items[item_id].get("target"), self.profile.get("budget_max")) if v is not None]
+        values = [v for v in (self.items[item_id].get("target"), self.budget(item_id)) if v is not None]
         return min(values) if values else None
 
     def preference(self) -> str:
@@ -205,7 +214,7 @@ class World:
 
     # ---- 가격 ----
     def latest_prices(self, item_id: str) -> dict[str, dict]:
-        """판매처별 가장 최근의 정상 가격 기록."""
+        """판매처별 가장 최근의 가격 기록. 품절 관찰(status sold_out, price None)도 최근 기록이 된다."""
         out: dict[str, dict] = {}
         for rec in self.prices:
             if rec["item_id"] == item_id and rec["at"] <= self.now:
@@ -232,7 +241,7 @@ class World:
         all_time_low = None
         low_90d = None
         for rec in self.prices:
-            if rec["item_id"] != item_id or rec["at"] > self.now:
+            if rec["item_id"] != item_id or rec["at"] > self.now or rec.get("price") is None:
                 continue
             if all_time_low is None or rec["price"] < all_time_low["price"]:
                 all_time_low = rec
@@ -250,7 +259,7 @@ class World:
             "item_id": item_id,
             "name": item["name"],
             "target_price": item.get("target"),
-            "budget_max": self.profile.get("budget_max"),
+            "budget_max": self.budget(item_id),
             "buy_cap": self.cap(item_id),
             "reference_price": item.get("reference_price"),
             "usual_price_90d": usual,
@@ -263,7 +272,7 @@ class World:
             "all_time_low_seller": all_time_low["seller"] if all_time_low else None,
             "low_90d": low_90d,
             "current_prices": {
-                s: {"price": r["price"], "at": fmt_time(r["at"]),
+                s: {"price": r["price"], "status": r.get("status", "ok"), "at": fmt_time(r["at"]),
                     "age_days": round((self.now - r["at"]).total_seconds() / 86400, 1),
                     "sale_end": r.get("sale_end"),
                     "delivery_days": self.sellers.get(s, {}).get("delivery_days")}
@@ -331,6 +340,9 @@ class World:
             if age > PRICE_STALE_DAYS:
                 dropped[seller] = f"판매가 관찰이 {age:.1f}일 전({PRICE_STALE_DAYS}일 초과)"
                 continue
+            if rec.get("status") == "sold_out":
+                dropped[seller] = f"품절({fmt_time(rec['at'])} 관찰). 재입고 가격이 들어오면 다시 후보"
+                continue
             if rec.get("sale_end") and rec["sale_end"] < self.today:
                 dropped[seller] = f"판매가 세일 종료({rec['sale_end']})"
                 continue
@@ -345,7 +357,7 @@ class World:
                 price -= best_coupon["discount"]
                 steps.append({"step": f"쿠폰: {best_coupon['label']}", "discount": best_coupon["discount"],
                               "after": price, "coupon_id": best_coupon["coupon_id"],
-                              "obs_key": best_coupon["obs_key"]})
+                              "obs_key": best_coupon["obs_key"], "observed_at": best_coupon["observed_at"]})
                 used.append(best_coupon["obs_key"])
                 if best_coupon.get("sale_end"):
                     ends.append(best_coupon["sale_end"])

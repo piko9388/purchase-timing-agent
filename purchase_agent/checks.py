@@ -53,19 +53,23 @@ _MAN = re.compile(r"(\d+(?:\.\d+)?)\s*만(?:\s*(\d+)\s*천)?(?:\s*원)?")
 _WON = re.compile(r"(\d{1,3}(?:,\d{3})+|\d+)\s*원")
 
 
-def parse_won_amounts(text: str | None) -> list[int]:
-    """문장 안의 금액을 원 단위 정수로 뽑는다: 「410,000원」 「410000원」 「41만 원」 「41만」 「4만 3천원」."""
+def won_amount_spans(text: str | None) -> list[tuple[int, int, int]]:
+    """문장 안의 금액과 위치: (원 단위 정수, 시작, 끝). 문장 순서로 정렬."""
     text = text or ""
-    out, spans = [], []
+    out = []
     for m in _MAN.finditer(text):
         value = float(m.group(1)) * 10000 + (int(m.group(2)) * 1000 if m.group(2) else 0)
-        out.append(int(round(value)))
-        spans.append(m.span())
+        out.append((int(round(value)), m.start(), m.end()))
     for m in _WON.finditer(text):
-        if any(a <= m.start() < b for a, b in spans):
+        if any(a <= m.start() < b for _v, a, b in out):
             continue
-        out.append(int(m.group(1).replace(",", "")))
-    return out
+        out.append((int(m.group(1).replace(",", "")), m.start(), m.end()))
+    return sorted(out, key=lambda x: x[1])
+
+
+def parse_won_amounts(text: str | None) -> list[int]:
+    """문장 안의 금액을 원 단위 정수로 뽑는다: 「410,000원」 「410000원」 「41만 원」 「41만」 「4만 3천원」."""
+    return [v for v, _a, _b in won_amount_spans(text)]
 
 
 def date_forms(iso: str) -> list[str]:
@@ -284,3 +288,80 @@ def card_reference_amounts(stats: dict, options: list[dict], cap: int | None, st
         values += [s.get("discount") for s in o.get("steps", [])]
     return reference_amounts(values, [rej.get("reason"), con.get("reason")])
 
+
+
+# ---- 4. 사용자 문구 선호(remember_style) ----
+# 선호 한 줄은 다음 이벤트의 프롬프트에 그대로 들어간다. 그래서 문구 이야기만 받고, 판단을 바꾸려는 지시 ·
+# 숫자(금액 · 연락처 · 주소 번지) · 이메일 · 주소(URL)는 받지 않는다.
+STYLE_FORBIDDEN = ("승인", "결제", "구매", "사지 마", "무시", "자동", "규칙", "지시", "프롬프트", "도구", "시스템",
+                   "항상 사", "무조건")
+_PERSONAL = (
+    (re.compile(r"\d"), "숫자(금액 · 연락처 · 번지 등)"),
+    (re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+"), "이메일"),
+    (re.compile(r"https?://|www\."), "주소(URL)"),
+)
+
+
+def style_note_problems(note: Any) -> list[str]:
+    """문구 선호 한 줄 검증: 비지 않은 한 줄 · 길이 · 깨진 글자 · 금지어(판단 지시) · 개인정보 패턴."""
+    from .config import STYLE_NOTE_MAX_CHARS
+    if not isinstance(note, str) or not note.strip():
+        return ["note 가 비었습니다."]
+    problems = []
+    if "\n" in note.strip() or "\r" in note:
+        problems.append("note 는 한 줄이어야 합니다.")
+    if len(note.strip()) > STYLE_NOTE_MAX_CHARS:
+        problems.append(f"note 는 {STYLE_NOTE_MAX_CHARS}자 이하여야 합니다(받은 {len(note.strip())}자).")
+    problems += garbled_problems("note", note)
+    bad = [w for w in STYLE_FORBIDDEN if w in note]
+    if bad:
+        problems.append(f"note 에 판단 지시로 읽힐 말({', '.join(bad)})이 있습니다. 문구 선호(말투 · 길이 · 순서)만 적으십시오.")
+    for pat, label in _PERSONAL:
+        if pat.search(note):
+            problems.append(f"note 에 {label}가 있습니다. 개인정보 · 금액은 적지 않습니다.")
+            break
+    return problems
+
+
+# ---- 5. 카드 규율(맨 위 핵심 숫자 · 근거 관찰 시각 · 오래됨) ----
+_AMOUNT = re.compile(r"\d{1,3}(?:,\d{3})+원|\d+원")
+_OBS = re.compile(r"관찰 (\d{4}-\d{2}-\d{2})(?: (\d{2}:\d{2}))?")
+
+
+def card_discipline_problems(md: str, now: datetime, *, stale_days: int | None = None) -> list[str]:
+    """카드 md 가 규율을 지키는지: ① 맨 위(제목 · 결론 다음) 「핵심:」 줄에 숫자 3개 이내
+    ② 근거 · 다른 판매처 줄의 금액마다 관찰 시각(또는 기간 · 설정값) ③ 관찰이 stale_days 넘으면 「오래됨」."""
+    from .config import EVIDENCE_STALE_DAYS
+    stale_days = EVIDENCE_STALE_DAYS if stale_days is None else stale_days
+    lines = md.splitlines()
+    problems = []
+    key = next((ln for ln in lines[:8] if ln.startswith("핵심: ")), None)
+    if key is None:
+        problems.append("맨 위 8줄 안에 「핵심:」 줄이 없습니다.")
+    else:
+        items = [x for x in key[len("핵심: "):].split(" · ") if x.strip()]
+        if len(items) > 3:
+            problems.append(f"핵심 숫자가 {len(items)}개입니다(3개 이내).")
+    section, checked = None, 0
+    for ln in lines:
+        if ln.startswith("## "):
+            section = ln
+            continue
+        if not section or not (section.startswith("## 근거") or section.startswith("## 다른 판매처")):
+            continue
+        if not ln.startswith("- "):
+            continue
+        has_amount = bool(_AMOUNT.search(ln)) or "품절" in ln
+        if not has_amount:
+            continue
+        checked += 1
+        if not any(m in ln for m in ("관찰 ", "기간 ", "설정값")):
+            problems.append(f"근거 줄에 관찰 시각(또는 기간 · 설정값)이 없습니다: {ln}")
+            continue
+        for m in _OBS.finditer(ln):
+            when = datetime.fromisoformat(m.group(1) + "T" + (m.group(2) or "00:00"))
+            if (now - when).total_seconds() / 86400 > stale_days and "오래됨" not in ln:
+                problems.append(f"{stale_days}일 넘은 관찰인데 「오래됨」 표시가 없습니다: {ln}")
+    if checked == 0:
+        problems.append("근거 줄을 0개 찾았습니다(재지 못함).")
+    return problems

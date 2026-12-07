@@ -1,0 +1,8 @@
+{"id":"e1","at":"2026-12-08T09:00","type":"coupon_observed","item_id":"tab-x","coupon_id":"obs-1","seller":"가나몰","discount":15000,"label":"가나몰 앱 쿠폰","observed_at":"2026-12-08T08:40","sale_end":"2026-12-14"}
+{"id":"e2","at":"2026-12-09T10:00","type":"purchased","item_id":"tab-x","seller":"가나몰","price":434000}
+{"id":"e3","at":"2026-12-09T12:00","type":"price_recorded","item_id":"stroller-y","seller":"가나몰","price":330000,"status":"ok","sale_end":"2026-12-12"}
+{"id":"e4","at":"2026-12-09T20:00","type":"profile_changed","changes":{"item_budgets":{"stroller-y":320000}}}
+{"id":"e5","at":"2026-12-10T09:00","type":"price_recorded","item_id":"stroller-y","seller":"가나몰","price":null,"status":"sold_out"}
+{"id":"e6","at":"2026-12-11T09:00","type":"price_recorded","item_id":"stroller-y","seller":"가나몰","price":326000,"status":"ok","sale_end":"2026-12-12"}
+{"id":"e7","at":"2026-12-12T08:00","type":"tick"}
+{"id":"e8","at":"2026-12-12T20:00","type":"tick"}

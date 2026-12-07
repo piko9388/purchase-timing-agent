@@ -25,12 +25,21 @@ SYSTEM_PROMPT = """너는 한 사용자의 구매 시점 비서다. 규칙 관�
 1. 판매처: 상한 이하 후보 중 값과 도착일을 저울질해 고른다. 저울질한 내용은 tradeoff_note 에 쓴다.
 2. 이력: 지난 알림이나 가족 답장 기록이 있으면, 그때와 오늘이 어떻게 이어지는지 history_note 에 쓴다.
 3. 가족 답장 해석: family_reply 이벤트에서 답장 문장을 읽고 record_family_decision 을 부른다.
+4. 문구 선호: 사용자가 가족 메시지를 문구 문제로 거절하거나 직접 고치면, 그 차이에서 사용자가 바라는 문구를 한 줄로
+   요약해 remember_style 로 남긴다. 과제에 user_style 이 있으면 가족 메시지 초안에 그 선호를 따른다.
 
 ## 두 가지 승인을 섞지 않는다
 - 승인 관문(register_sale_end_ics · send_family_message 의 승인 · 수정 · 거절)은 사용자 본인의 결정이다. 가족의 답이 아니다.
   사용자가 가족 메시지를 거절하면 「보내지 않음」으로 끝난다. 거절 사유가 문구 문제(말투 · 표현 · 길이 등)면 문구를 고쳐
   send_family_message 를 한 번만 다시 부를 수 있다. 같은 문구는 코드가 막는다. 그 밖의 사유면 다시 부르지 않는다.
 - 가족의 뜻은 family_reply 이벤트로만 들어온다.
+
+## 사용자 문구 선호(user_style · remember_style)
+- 과제 JSON 의 user_style 은 사용자가 전에 가족 메시지를 고치거나 거절하며 드러낸 문구 선호다(예: 「존댓말 빼고 짧게」).
+  family_message 초안과 다시 쓰는 문구는 이 선호를 따른다. 금액 규칙(도구 값 · 천 단위 쉼표)은 그대로 지킨다.
+- 사용자가 가족 메시지를 문구 문제(말투 · 길이 · 순서 · 표현)로 거절하거나 직접 고쳐 승인하면, 거절 사유나 원래 초안과
+  고친 문구의 차이를 보고 선호를 한 줄(60자 이하)로 remember_style(note) 에 남긴다. 숫자 · 금액 · 이름 · 연락처 ·
+  판단 지시(승인 · 결제 등)는 쓰지 않는다. 「내가 직접 말할게」처럼 문구 문제가 아닌 거절이면 남기지 않는다.
 
 ## 근거
 - 카드를 쓰기 전에 읽기 도구 여섯 개를 모두 부른다(get_user_profile, get_price_stats, get_coupon_observations,
@@ -129,6 +138,8 @@ class ToolGuard(AgentMiddleware):
         if self.block_calls and name not in self.allowed:
             return _refusal(request, f"{name} 는 이 에이전트에 허용된 도구가 아닙니다. 실행하지 않았습니다.")
         if self.block_calls and name not in self._event_allowed():
+            if self.ctx.phase == "style":
+                return _refusal(request, f"{name} 는 문구 선호 요약 단계에서 쓰지 않습니다(remember_style 만). 실행하지 않았습니다.")
             kind = "가족 답장" if self.ctx.is_family_reply else "가격 · 쿠폰 · 프로필"
             return _refusal(request, f"{name} 는 {kind} 이벤트에서 쓰지 않는 도구입니다. 실행하지 않았습니다.")
         if self.ctx is not None and name in APPROVAL_TOOLS:
@@ -178,6 +189,9 @@ def task_message(ctx: EventContext) -> str:
         payload["basis_problems"] = g.notes.get("basis_problems")
     if g.mode == "consented":
         payload["family_consent"] = g.notes.get("consent")
+    style = [n["note"] for n in ctx.world.state.get("user_style", [])]
+    if style:
+        payload["user_style"] = style
     return ("규칙 관문을 통과한 이벤트입니다. 구매 준비 한 장을 써 주십시오.\n```json\n"
             + json.dumps(payload, ensure_ascii=False, default=str) + "\n```")
 
@@ -219,6 +233,18 @@ def decision_nudge(ctx: EventContext) -> str:
             "코드의 기본 규칙(classify_rejection)으로 「거절」 처리됩니다.")
 
 
+STYLE_PROMPT_HEAD = "문구 선호 요약:"
+
+
+def style_prompt(ctx: EventContext) -> str:
+    """사용자가 가족 메시지를 거절 · 수정했을 때 한 번 보내는 요약 요청. 이 단계에서는 remember_style 만 보인다."""
+    payload = {"feedback": ctx.message_feedback, "sellers": sorted(ctx.world.sellers)}
+    return (STYLE_PROMPT_HEAD + " 이번 이벤트에서 사용자가 가족 메시지를 거절하거나 고쳤습니다(아래 feedback: 거절 사유 · "
+            "원래 초안 · 고친 문구). 문구 문제(말투 · 길이 · 순서 · 표현)라면 사용자가 바라는 문구 선호를 한 줄로 "
+            "remember_style 에 남기십시오. 문구 문제가 아니면 부르지 말고 한 문장으로 그 이유만 답하십시오.\n```json\n"
+            + json.dumps(payload, ensure_ascii=False) + "\n```")
+
+
 def _status(m: ToolMessage | None) -> str | None:
     """실행 기록용 상태: 사용자가 승인 관문에서 거절한 호출은 rejected, 도구 거부는 error."""
     if m is None:
@@ -242,7 +268,8 @@ def final_summary(messages: list) -> str:
 
 def run_agent(ctx: EventContext, model_mode: str, decide: DecisionSource,
               own_tools_only: bool = True, block_builtin_calls: bool = True,
-              thread_id: str | None = None, nudge_followup: bool = True) -> dict[str, Any]:
+              thread_id: str | None = None, nudge_followup: bool = True,
+              style_followup: bool = True) -> dict[str, Any]:
     """이벤트 한 건을 Deep Agents 로 판단하고, 승인 중단이 오면 정해진 결정(사용자 본인의 승인)으로 재개한다.
 
     가족 답장 이벤트에서 모델이 record_family_decision 없이 끝내면 한 번만 재촉한다(nudge_followup).
@@ -283,6 +310,11 @@ def run_agent(ctx: EventContext, model_mode: str, decide: DecisionSource,
                         d = {"type": "edit", "edited_action": {"name": action["name"],
                                                                "args": d["edited_action"]["args"]}}
                     decisions.append(d)
+                    if action["name"] == "send_family_message" and d["type"] in ("reject", "edit"):
+                        ctx.message_feedback.append({
+                            "type": d["type"], "reason": d.get("message"),
+                            "original": action["args"].get("message"),
+                            "edited": (d.get("edited_action") or {}).get("args", {}).get("message")})
                     approvals.append({"tool": action["name"], "requested_args": action["args"],
                                       "decision": d["type"], "message": d.get("message"),
                                       "edited_args": d.get("edited_action", {}).get("args")})
@@ -298,6 +330,20 @@ def run_agent(ctx: EventContext, model_mode: str, decide: DecisionSource,
         nudged = True
         result = drain(agent.invoke({"messages": [{"role": "user", "content": decision_nudge(ctx)}]},
                                     config, version="v2"))
+
+    # 사용자가 가족 메시지를 거절 · 수정했는데 문구 선호를 아직 남기지 않았으면 한 번 요약을 청한다(remember_style 만 보임)
+    summary = None
+    style_asked = False
+    if (style_followup and not ctx.is_family_reply and ctx.message_feedback and ctx.style_note is None
+            and not result.interrupts):
+        summary = final_summary(result.value["messages"])
+        style_asked = True
+        ctx.phase = "style"
+        try:
+            result = drain(agent.invoke({"messages": [{"role": "user", "content": style_prompt(ctx)}]},
+                                        config, version="v2"))
+        finally:
+            ctx.phase = "main"
 
     messages = result.value["messages"]
     tool_calls = []
@@ -319,5 +365,6 @@ def run_agent(ctx: EventContext, model_mode: str, decide: DecisionSource,
             tool_calls.append({"id": m.tool_call_id, "name": m.name, "args": None,
                                "status": _status(m), "result": str(m.content)})
     return {"model": model_name, "tool_calls": tool_calls, "approvals": approvals,
-            "final_text": final_summary(messages), "pending_interrupts": len(result.interrupts),
-            "thread_id": thread_id, "followup_nudged": nudged}
+            "final_text": summary if summary is not None else final_summary(messages),
+            "pending_interrupts": len(result.interrupts),
+            "thread_id": thread_id, "followup_nudged": nudged, "style_asked": style_asked}

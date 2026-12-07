@@ -16,9 +16,9 @@ SCENARIOS = scenario_dirs(EXAMPLES)
 
 
 def test_inventory_not_empty():
-    """대조 대상이 0 이면 실패: 시나리오 10개 이상, 시나리오마다 기대값이 이벤트 수만큼."""
-    actions = check_inventory(SCENARIOS, 10)
-    assert {"행동", "침묵", "보류", "정정", "가족 답장", "결제 안내", "구매 기록"} <= actions
+    """대조 대상이 0 이면 실패: 시나리오 12개 이상(4단계: 11 · 12 추가), 모든 이벤트에 기대값."""
+    actions = check_inventory(SCENARIOS, 12)
+    assert {"행동", "침묵", "보류", "승인 거절", "정정", "가족 답장", "결제 안내", "구매 기록", "마감 리마인더"} <= actions
 
 
 def test_empty_events_file_fails(tmp_path):
@@ -58,7 +58,9 @@ def test_outbox_files_and_no_real_send(tmp_path):
     outbox = Path(res["outbox"])
     assert outbox.is_relative_to(tmp_path)
     names = sorted(p.name for p in outbox.iterdir())
-    assert names == ["e1-tab-x-card.json", "e1-tab-x-card.md", "e1-tab-x-family-message.txt", "e1-tab-x-sale-end.ics"]
+    # 4단계: 카드 HTML 판(e1-tab-x-card.html)이 md · json 과 함께 생김
+    assert names == ["e1-tab-x-card.html", "e1-tab-x-card.json", "e1-tab-x-card.md", "e1-tab-x-family-message.txt",
+                     "e1-tab-x-sale-end.ics"]
     assert "실제 발송하지 않음" in (outbox / "e1-tab-x-family-message.txt").read_text(encoding="utf-8")
     assert "DTSTART;VALUE=DATE:20261214" in (outbox / "e1-tab-x-sale-end.ics").read_text(encoding="utf-8")
     card = (outbox / "e1-tab-x-card.md").read_text(encoding="utf-8")

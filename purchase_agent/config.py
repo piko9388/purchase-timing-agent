@@ -36,6 +36,12 @@ REALERT_MIN_DROP_WON = 3000
 CONSENT_VALID_DAYS = 30  # 동의 · 조건부 동의에 기한이 없을 때 유효 기간
 NEED_BY_MAX_DAYS = 180  # 가족이 정한 받아야 하는 날짜(need_by)는 오늘 뒤 이 날 수 안
 PRICE_PROTECTION_DAYS = 7  # 구매 뒤 이 기간 안에 더 싼 값이 오면 한 줄 알림(가격 보호 · 차액 확인)
+REMINDER_WINDOW_HOURS = 24  # 예약 시각(tick)에 세일 · 쿠폰 마감이 이 시간 안이면 「마감 임박 · 미결제」 리마인더
+EVIDENCE_STALE_DAYS = 7  # 카드 근거 수치의 관찰이 이보다 오래되면 「오래됨」 표시
+
+# 사용자 문구 선호(remember_style)
+STYLE_NOTE_MAX_CHARS = 60  # 한 줄 요약 최대 글자 수
+STYLE_MAX_NOTES = 3  # 상태에 남기는 최근 선호 수
 
 CLOCK_NOTE = "이벤트 시각(at)은 재생용 합성 시계입니다. 실행 시각(run_at)과 다릅니다."
 
@@ -93,6 +99,17 @@ def judgment_checks() -> bool:
     value = os.environ.get("PTA_JUDGMENT_CHECKS", "on")
     if value not in ("on", "off"):
         raise ValueError(f"PTA_JUDGMENT_CHECKS 는 on · off 중 하나여야 합니다: {value}")
+    return value == "on"
+
+
+def style_memory() -> bool:
+    """사용자 문구 선호 기억(remember_style 저장 · 프롬프트 주입)을 켤지.
+
+    시험의 결함본 전용: PTA_STYLE_MEMORY=off 이면 저장하지 않는다(다음 초안 요청에 선호가 빠져야 함).
+    """
+    value = os.environ.get("PTA_STYLE_MEMORY", "on")
+    if value not in ("on", "off"):
+        raise ValueError(f"PTA_STYLE_MEMORY 는 on · off 중 하나여야 합니다: {value}")
     return value == "on"
 
 

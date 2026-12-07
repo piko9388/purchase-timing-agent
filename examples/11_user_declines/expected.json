@@ -1,0 +1,8 @@
+{"description": "사용자가 가족 메시지를 「이건 내가 직접 말할게」로 거절(사용자 본인의 승인 관문) → 「승인 거절」로 끝남. 문구 문제가 아니라 다시 묻지 않고, 문구 선호도 남기지 않으며, 구매 억제도 만들지 않음. 예약 시각(tick) 12-10 08:00 은 마감(12-14 23:59)까지 4일 넘게 남아 침묵. 이틀 뒤 더 낮은 424,000원은 정상 알림. 12-14 08:00 예약 시각에 결제 기록이 없고 마감이 24시간 안이라 「마감 임박 · 미결제」 리마인더 한 장(모델 호출 없음, 가족 메시지 없음). 같은 날 20:00 예약 시각은 같은 리마인더라 침묵",
+ "expected": [
+  {"event_id": "e1", "final_action": "승인 거절", "rejected": ["send_family_message"], "approved": ["register_sale_end_ics"], "no_rejection": true, "family_message": false, "no_style": true, "outbox_lacks": ["e1-tab-x-family-message.txt"]},
+  {"event_id": "e2", "final_action": "침묵", "reason_contains": "24시간 안이 아님"},
+  {"event_id": "e3", "final_action": "행동", "decision": "buy_now", "seller": "가나몰", "final_price": 424000, "family_message": true, "no_rejection": true},
+  {"event_id": "e4", "final_action": "마감 리마인더", "reason_contains": "마감 임박 · 미결제", "outbox_has": ["e4-tab-x-reminder.md"]},
+  {"event_id": "e5", "final_action": "침묵", "reason_contains": "이미 보냄", "outbox_lacks": ["e5-tab-x-reminder.md"]}
+ ]}

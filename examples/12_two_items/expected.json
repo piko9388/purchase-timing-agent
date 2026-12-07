@@ -1,0 +1,14 @@
+{"description": "물건 두 개(가상 태블릿 X · 가상 유모차 Y). 태블릿 알림에서 사용자가 가족 메시지를 「가나몰 434,000원이야. …괜찮지?」로 직접 고쳐 보냄 → 모델이 문구 선호(존댓말 빼고 · 짧게 · 판매처 먼저)를 기억(e1) → 태블릿 구매 기록(e2). 유모차는 상한(물건별 예산 300,000원) 위라 침묵(e3). 유모차 예산을 320,000원으로 올리는 프로필 변경이 두 물건을 모두 다시 판단: 태블릿은 구매 완료로 침묵, 유모차는 지금 사기 + 기억한 문구 선호로 쓴 가족 메시지 초안(e4). 알린 판매처 가나몰 품절 → 후보에서 빼고 정정 카드(기다리기, e5). 재입고 가격 326,000원 → 정상 판단으로 지금 사기(e6). 예약 시각(e7): 태블릿은 구매 완료로 침묵, 유모차는 마감(12-12 23:59) 16시간 전 · 결제 기록 없음 → 리마인더. 같은 날 20:00(e8)은 같은 리마인더라 침묵",
+ "expected": [
+  {"event_id": "e1", "item_id": "tab-x", "final_action": "행동", "decision": "buy_now", "seller": "가나몰", "final_price": 434000, "edited": ["send_family_message"], "style_has": "판매처"},
+  {"event_id": "e2", "item_id": "tab-x", "final_action": "구매 기록"},
+  {"event_id": "e3", "item_id": "stroller-y", "final_action": "침묵", "reason_contains": "상한 위"},
+  {"event_id": "e4", "item_id": "tab-x", "final_action": "침묵", "reason_contains": "구매 완료"},
+  {"event_id": "e4", "item_id": "stroller-y", "final_action": "행동", "decision": "buy_now", "seller": "가나몰", "final_price": 313500, "family_message": true, "style_has": "판매처"},
+  {"event_id": "e5", "item_id": "stroller-y", "final_action": "정정", "reason_contains": "품절"},
+  {"event_id": "e6", "item_id": "stroller-y", "final_action": "행동", "decision": "buy_now", "seller": "가나몰", "final_price": 309700},
+  {"event_id": "e7", "item_id": "tab-x", "final_action": "침묵", "reason_contains": "구매 완료"},
+  {"event_id": "e7", "item_id": "stroller-y", "final_action": "마감 리마인더", "outbox_has": ["e7-stroller-y-reminder.md"]},
+  {"event_id": "e8", "item_id": "tab-x", "final_action": "침묵", "reason_contains": "구매 완료"},
+  {"event_id": "e8", "item_id": "stroller-y", "final_action": "침묵", "reason_contains": "이미 보냄"}
+ ]}

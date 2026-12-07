@@ -9,6 +9,9 @@
 - 통과: 새 정보가 판단을 바꿀 수 있을 때. 지난 「지금 사기」 알림의 근거가 깨졌으면 「정정」, 가족이 동의했거나
   조건부 동의의 조건에 닿았으면 「가족 동의(consented)」로 통과(가족에게 다시 묻지 않음). 가족 답장은 모델이 해석
 - 기록: 구매 완료(purchased)는 모델을 부르지 않고 상태에 적는다. 구매 뒤 같은 판매처가 더 싸지면 한 줄 알림(notice)
+- 예약 시각(tick): 「지금 사기」 알림 · 결제 안내가 나갔는데 구매 기록이 없고 세일 · 쿠폰 마감이 24시간 안이면
+  「마감 임박 · 미결제」 리마인더(remind, 모델 호출 없음). 같은 리마인더는 한 번만. 그 밖은 침묵(사유)
+- 품절(price_recorded status sold_out): 그 판매처를 결제 후보에서 빼고(사유 표시) 남은 후보로 다시 본다
 """
 
 from __future__ import annotations
@@ -16,31 +19,32 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from .config import (ALERT_TTL_DAYS, HIGH_RATIO, LOW_RATIO, PRICE_PROTECTION_DAYS, REALERT_MIN_DROP_RATIO,
-                     REALERT_MIN_DROP_WON, STALE_DAYS)
+                     REALERT_MIN_DROP_WON, REMINDER_WINDOW_HOURS, STALE_DAYS)
 from .world import World, fmt_time, obs_key, parse_date, parse_time, won, won_josa
 
-EVENT_TYPES = ("price_recorded", "coupon_observed", "profile_changed", "family_reply", "purchased")
+EVENT_TYPES = ("price_recorded", "coupon_observed", "profile_changed", "family_reply", "purchased", "tick")
 KIND_LABELS = {"price_recorded": "price", "coupon_observed": "coupon", "profile_changed": "profile",
-               "family_reply": "family", "purchased": "purchase"}
+               "family_reply": "family", "purchased": "purchase", "tick": "tick"}
 FAMILY_REPLY_MAX_CHARS = 1000
 # 판단에 쓰는 프로필 값. 이 밖의 값(user 등)만 바뀐 profile_changed 는 침묵한다.
-DECISION_KEYS = ("preference", "budget_max", "cards", "allowed_sellers", "family_recipient", "need_by")
+DECISION_KEYS = ("preference", "budget_max", "item_budgets", "cards", "allowed_sellers", "family_recipient", "need_by")
+PRICE_STATUSES = ("ok", "sold_out")  # 이 밖의 status(read_failed 등)는 측정 불가 보류
 PREFERENCES = ("lowest_price", "fast_delivery")
 
 
 @dataclass
 class GateResult:
-    verdict: str  # pass | silent | hold | record(구매 기록) | notice(가격 보호 한 줄 알림)
+    verdict: str  # pass | silent | hold | record(구매 기록) | notice(가격 보호 한 줄 알림) | remind(마감 리마인더)
     item_id: str | None
     reasons: list[str] = field(default_factory=list)
     mode: str = "normal"  # normal | correction | consented(가족 동의 · 조건 충족: 가족에게 다시 묻지 않음)
     alert_key: str | None = None
     excluded_coupons: set[str] = field(default_factory=set)  # 판단에서 뺀 쿠폰 관찰 건(obs_key)
     notes: dict = field(default_factory=dict)
-    kind: str = "price"  # price | coupon | profile | family | purchase
+    kind: str = "price"  # price | coupon | profile | family | purchase | tick
 
     def as_dict(self, gate_mode: str) -> dict:
         return {
@@ -74,6 +78,8 @@ def validate_payload(event: dict, world: World) -> str | None:
     kind = event.get("type")
     if kind not in EVENT_TYPES:
         return f"입력 오류: 모르는 이벤트 종류 {kind!r}"
+    if kind == "tick":
+        return None
     if kind == "profile_changed":
         changes = event.get("changes")
         if not isinstance(changes, dict) or not changes:
@@ -83,6 +89,15 @@ def validate_payload(event: dict, world: World) -> str | None:
         if "budget_max" in changes and changes["budget_max"] is not None and (
                 not _is_int(changes["budget_max"]) or changes["budget_max"] <= 0):
             return f"입력 오류: budget_max 는 양의 정수 또는 null({changes['budget_max']!r})"
+        if "item_budgets" in changes and changes["item_budgets"] is not None:
+            budgets = changes["item_budgets"]
+            if not isinstance(budgets, dict):
+                return f"입력 오류: item_budgets 는 {{물건 id: 양의 정수 또는 null}} 사전({budgets!r})"
+            for k, v in budgets.items():
+                if k not in world.items:
+                    return f"입력 오류: item_budgets 에 모르는 물건 {k!r}"
+                if v is not None and (not _is_int(v) or v <= 0):
+                    return f"입력 오류: item_budgets[{k}] 는 양의 정수 또는 null({v!r})"
         if "need_by" in changes and changes["need_by"] is not None:
             try:
                 parse_date(changes["need_by"])
@@ -141,6 +156,8 @@ def validate_payload(event: dict, world: World) -> str | None:
 
 
 def _invalid_price_reason(world: World, event: dict) -> str | None:
+    if event.get("status") == "sold_out":
+        return None
     if event.get("status") != "ok" or event.get("price") is None:
         return f"측정 불가: 읽기 실패({event.get('error') or event.get('status')})"
     price = event["price"]
@@ -158,7 +175,13 @@ def _invalid_price_reason(world: World, event: dict) -> str | None:
 def _apply(world: World, event: dict) -> None:
     """이벤트를 자료에 반영한다(보류된 값은 반영하지 않는다)."""
     kind = event["type"]
-    if kind == "price_recorded" and event.get("price") is not None:
+    if kind == "price_recorded" and event.get("status") == "sold_out":
+        # 품절 관찰: 그 판매처의 최근 기록이 되어 결제 후보에서 빠진다(재입고 가격이 오면 다시 후보)
+        world.prices.append({
+            "at": parse_time(event["at"]), "item_id": event["item_id"], "seller": event["seller"],
+            "price": None, "status": "sold_out", "source": event["id"], "sale_end": None,
+        })
+    elif kind == "price_recorded" and event.get("price") is not None:
         world.prices.append({
             "at": parse_time(event["at"]), "item_id": event["item_id"], "seller": event["seller"],
             "price": event["price"], "source": event["id"], "sale_end": event.get("sale_end"),
@@ -450,6 +473,80 @@ def _hold(item_id, reason: str, kind: str = "price") -> list[GateResult]:
     return [GateResult("hold", item_id if isinstance(item_id, str) else None, [reason], kind=kind)]
 
 
+def _deadline(sale_end: str) -> datetime:
+    """세일 · 쿠폰 종료일(YYYY-MM-DD)의 마감 시각: 그날 23:59."""
+    return datetime.combine(parse_date(sale_end), datetime.min.time()) + timedelta(hours=23, minutes=59)
+
+
+def reminder_key(item_id: str, alert: dict, seller: str, sale_end: str | None) -> str:
+    return f"{item_id}:{alert.get('at')}:{seller}:{sale_end}"
+
+
+def _tick_one(world: World, item_id: str, mode: str) -> GateResult:
+    """예약 시각(tick)에 물건 하나를 본다. 리마인더 조건: 「지금 사기」 알림 · 결제 안내가 나갔고, 구매 기록이 없고,
+    세일 · 쿠폰 마감(종료일 23:59)이 REMINDER_WINDOW_HOURS 안. 같은 리마인더(알림 · 판매처 · 종료일)는 한 번만."""
+    state = world.state
+    excluded = world.stale_obs_keys()
+    notes: dict = {}
+
+    def res(verdict: str, reason: str) -> GateResult:
+        return GateResult(verdict, item_id, [reason], excluded_coupons=excluded, notes=notes, kind="tick")
+
+    bought = state["purchased"].get(item_id)
+    alert = active_alert(world, item_id)
+    notes["previous_alert"] = alert
+    options, dropped = world.candidate_view(item_id, excluded)
+    opt = next((o for o in options if alert and o["seller"] == alert.get("seller")), None)
+    if mode == "off":  # 결함본: 규칙 확인 없이 알림이 있으면 리마인더
+        if alert is None:
+            return res("silent", "관문 우회(off): 지난 알림이 없음")
+        notes["reminder"] = _reminder_view(world, item_id, alert, opt)
+        return res("remind", "관문 우회(off): 규칙 확인 없이 리마인더")
+    if bought:
+        notes["purchased"] = bought
+        return res("silent", f"구매 완료({bought['at']} {bought['seller']} {won(bought['price'])}): 리마인더 없음")
+    if not alert or alert.get("decision") != "buy_now":
+        return res("silent", "예약 확인: 나간 「지금 사기」 알림 · 결제 안내가 없어 리마인더 없음")
+    rej = state["rejections"].get(item_id)
+    if rej and world.now < parse_time(rej["until"]):
+        notes["suppression"] = {k: rej.get(k) for k in ("decision", "until", "suggested_target")}
+        return res("silent", f"예약 확인: 가족 답장으로 {rej['until']} 전까지 억제 중이라 리마인더 없음")
+    if opt is None:
+        why = dropped.get(alert.get("seller"), "가격 기록 없음")
+        return res("silent", f"예약 확인: 알린 판매처 {alert.get('seller')} 가 지금 결제 후보가 아님({why}). "
+                             f"다음 가격 이벤트에서 다시 판단")
+    cap = world.cap(item_id)
+    if cap is not None and opt["final_price"] > cap:
+        return res("silent", f"예약 확인: {opt['seller']} 결제 예상가 {won(opt['final_price'])}이 상한 {won(cap)} 위로 "
+                             f"올라 리마인더 없음. 다음 가격 이벤트에서 정정")
+    if not opt.get("sale_end"):
+        return res("silent", f"예약 확인: {opt['seller']} 세일 · 쿠폰 종료일 정보가 없어 리마인더 없음")
+    left = _deadline(opt["sale_end"]) - world.now
+    hours = left.total_seconds() / 3600
+    if hours <= 0:
+        return res("silent", f"예약 확인: 마감({opt['sale_end']} 23:59)이 이미 지남")
+    if hours > REMINDER_WINDOW_HOURS:
+        return res("silent", f"예약 확인: 마감 {opt['sale_end']} 23:59 까지 {hours:.0f}시간 남음"
+                             f"({REMINDER_WINDOW_HOURS}시간 안이 아님)")
+    key = reminder_key(item_id, alert, opt["seller"], opt["sale_end"])
+    sent = next((r for r in state["reminders"] if r["key"] == key), None)
+    if sent:
+        return res("silent", f"예약 확인: 같은 마감 리마인더를 이미 보냄({sent['at']})")
+    notes["reminder"] = _reminder_view(world, item_id, alert, opt) | {"key": key}
+    return res("remind", f"마감 임박 · 미결제: {opt['sale_end']} 23:59 까지 {hours:.0f}시간 남음, 구매 기록 없음")
+
+
+def _reminder_view(world: World, item_id: str, alert: dict, opt: dict | None) -> dict:
+    sale_end = (opt or {}).get("sale_end") or alert.get("sale_end")
+    hours = None
+    if sale_end:
+        hours = round((_deadline(sale_end) - world.now).total_seconds() / 3600, 1)
+    return {"item_id": item_id, "alert": {k: alert.get(k) for k in ("at", "decision", "seller", "final_price", "mode")},
+            "option": opt, "sale_end": sale_end, "hours_left": hours,
+            "pending_family": world.state["pending_family"].get(item_id),
+            "key": reminder_key(item_id, alert, (opt or {}).get("seller") or alert.get("seller"), sale_end)}
+
+
 def _family_reply_gate(event: dict, world: World, mode: str) -> list[GateResult]:
     item_id = event["item_id"]
     state = world.state
@@ -504,6 +601,8 @@ def run_gate(event: dict, world: World, mode: str = "normal") -> list[GateResult
         # 알림을 보낸 적이 없는 물건도 프로필이 바뀌면 다시 판단한다
         targets = list(world.items)
         desc = ",".join(f"{k}={v}" for k, v in sorted(changed.items()))
+    elif kind == "tick":
+        changed, targets, desc = {}, list(world.items), ""
     else:
         changed, targets, desc = {}, [item_id], ""
 
@@ -520,6 +619,9 @@ def run_gate(event: dict, world: World, mode: str = "normal") -> list[GateResult
 
     if kind == "family_reply":
         return _family_reply_gate(event, world, mode)
+
+    if kind == "tick":
+        return [_tick_one(world, t, mode) for t in targets]
 
     if mode == "off":
         _apply(world, event)
@@ -549,7 +651,11 @@ def run_gate(event: dict, world: World, mode: str = "normal") -> list[GateResult
             return _hold(item_id, bad)
         last = world.latest_prices(item_id).get(event["seller"])
         unchanged = None
-        if last and last["price"] == event["price"] and last.get("sale_end") == event.get("sale_end"):
+        if event.get("status") == "sold_out":
+            if last and last.get("status") == "sold_out":
+                unchanged = f"품절 그대로({event['seller']}, 직전 품절 관찰 {fmt_time(last['at'])})"
+        elif (last and last.get("status", "ok") == "ok" and last["price"] == event["price"]
+              and last.get("sale_end") == event.get("sale_end")):
             unchanged = f"가격 변화 없음({event['seller']} {won(event['price'])}, 직전 기록 {fmt_time(last['at'])})"
         _apply(world, event)
         if bad := _insane_final(world, item_id):
