@@ -1,0 +1,9 @@
+# 오프라인 시험 결과 (커밋 89400b2, 2026-12-07 22:52, uv run pytest -q)
+## PTA_GATE_MODE=normal
+179 passed in 6.99s
+## PTA_GATE_MODE=off
+32 failed, 147 passed in 10.35s
+## PTA_GATE_MODE=block_all
+55 failed, 124 passed in 3.44s
+## PTA_JUDGMENT_CHECKS=off
+22 failed, 157 passed in 8.14s
