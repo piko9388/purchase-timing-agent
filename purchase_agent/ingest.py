@@ -10,6 +10,8 @@
 
 from __future__ import annotations
 
+import re
+
 import hashlib
 import json
 from datetime import datetime, timedelta
@@ -64,8 +66,12 @@ def _names(entry: dict, name: str) -> list[str]:
 
 
 def _mentioned(text: str, names: list[str]) -> bool:
+    """이름 · 별칭이 원문에 「따로」 있는지. 앞 글자가 한글 · 영문 · 숫자면 다른 이름의 일부로 본다(「불가나몰」 ≠ 가나몰)."""
     flat = " ".join(text.split())
-    return any(n and n in flat for n in names)
+    return any(n and re.search(r"(?<![가-힣A-Za-z0-9])" + re.escape(n), flat) for n in names)
+
+
+_DATE_IN_TEXT = re.compile(r"\d{1,2}\s*[/.]\s*\d{1,2}(?!\d)|\d{1,2}\s*월\s*\d{1,2}\s*일")
 
 
 def known_view(world: World) -> dict:
@@ -126,6 +132,9 @@ def validate_extraction(args: dict, text: str, world: World, at: datetime) -> tu
         elif discount > base:
             problems.append(f"쿠폰 할인 {won(discount)}이 판매가 {won(base)}보다 큼")
     sale_end = args.get("sale_end")
+    if sale_end is None and strict and _DATE_IN_TEXT.search(text):
+        # 원문에 날짜가 있는데 비우면 마감 리마인더 근거를 잃는다(GPT 검증 2회차 지적)
+        problems.append("원문에 종료 날짜가 있는데 sale_end 가 비었음(YYYY-MM-DD 로 채울 것)")
     if sale_end is not None:
         try:
             day = parse_date(sale_end)

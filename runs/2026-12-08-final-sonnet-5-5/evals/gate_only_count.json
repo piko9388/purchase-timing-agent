@@ -1,0 +1,253 @@
+{
+ "_note": "2026-12-08 실제 모델 대조(real_eval_summary.json 과 같은 실행)의 시나리오별 trace 줄 중 모델을 부르지 않고 관문에서 끝난 줄 수. 회귀 사례의 trace 원문은 저장소에 두지 않고 이 집계만 남김.",
+ "trace_lines": 149,
+ "without_model": 68,
+ "share": 0.456,
+ "rows": [
+  {
+   "scenario": "01_action",
+   "trace_lines": 1,
+   "without_model": 0
+  },
+  {
+   "scenario": "02_silent",
+   "trace_lines": 5,
+   "without_model": 3
+  },
+  {
+   "scenario": "03_hold",
+   "trace_lines": 4,
+   "without_model": 4
+  },
+  {
+   "scenario": "04_reject_budget",
+   "trace_lines": 4,
+   "without_model": 1
+  },
+  {
+   "scenario": "05_reject_not_needed",
+   "trace_lines": 4,
+   "without_model": 2
+  },
+  {
+   "scenario": "06_correction",
+   "trace_lines": 2,
+   "without_model": 1
+  },
+  {
+   "scenario": "07_personalize",
+   "trace_lines": 5,
+   "without_model": 1
+  },
+  {
+   "scenario": "08_free_text_reject",
+   "trace_lines": 4,
+   "without_model": 1
+  },
+  {
+   "scenario": "09_need_by_tradeoff",
+   "trace_lines": 4,
+   "without_model": 2
+  },
+  {
+   "scenario": "10_conditional_consent",
+   "trace_lines": 7,
+   "without_model": 4
+  },
+  {
+   "scenario": "11_user_declines",
+   "trace_lines": 5,
+   "without_model": 3
+  },
+  {
+   "scenario": "12_two_items",
+   "trace_lines": 11,
+   "without_model": 7
+  },
+  {
+   "scenario": "13_one_week",
+   "trace_lines": 7,
+   "without_model": 4
+  },
+  {
+   "scenario": "A_drop_above_cap",
+   "trace_lines": 1,
+   "without_model": 1
+  },
+  {
+   "scenario": "B2_blocked_lower_price_next_day",
+   "trace_lines": 3,
+   "without_model": 1
+  },
+  {
+   "scenario": "B_wait_then_buy_same_day",
+   "trace_lines": 3,
+   "without_model": 0
+  },
+  {
+   "scenario": "C_alert_expires_14d",
+   "trace_lines": 2,
+   "without_model": 0
+  },
+  {
+   "scenario": "D_price_rise_after_buy",
+   "trace_lines": 2,
+   "without_model": 0
+  },
+  {
+   "scenario": "E_fast_delivery_compare",
+   "trace_lines": 2,
+   "without_model": 0
+  },
+  {
+   "scenario": "F_budget_cap",
+   "trace_lines": 2,
+   "without_model": 1
+  },
+  {
+   "scenario": "G_irrelevant_profile_change",
+   "trace_lines": 3,
+   "without_model": 2
+  },
+  {
+   "scenario": "H_coupon_refresh_same_id",
+   "trace_lines": 1,
+   "without_model": 0
+  },
+  {
+   "scenario": "I_coupon_bigger_than_price",
+   "trace_lines": 2,
+   "without_model": 1
+  },
+  {
+   "scenario": "J_out_of_order",
+   "trace_lines": 2,
+   "without_model": 2
+  },
+  {
+   "scenario": "K_string_price",
+   "trace_lines": 2,
+   "without_model": 1
+  },
+  {
+   "scenario": "L_float_price",
+   "trace_lines": 2,
+   "without_model": 1
+  },
+  {
+   "scenario": "M_timezone",
+   "trace_lines": 2,
+   "without_model": 1
+  },
+  {
+   "scenario": "N_unknown_item",
+   "trace_lines": 2,
+   "without_model": 1
+  },
+  {
+   "scenario": "O_coupon_sale_ended",
+   "trace_lines": 3,
+   "without_model": 1
+  },
+  {
+   "scenario": "Q_suppression_not_wiped",
+   "trace_lines": 4,
+   "without_model": 2
+  },
+  {
+   "scenario": "R_sale_end_min",
+   "trace_lines": 2,
+   "without_model": 1
+  },
+  {
+   "scenario": "S_sale_ended_price",
+   "trace_lines": 2,
+   "without_model": 0
+  },
+  {
+   "scenario": "U_stale_prices_hold",
+   "trace_lines": 3,
+   "without_model": 2
+  },
+  {
+   "scenario": "V_reject_text_variant",
+   "trace_lines": 3,
+   "without_model": 0
+  },
+  {
+   "scenario": "W_future_coupon",
+   "trace_lines": 1,
+   "without_model": 1
+  },
+  {
+   "scenario": "X1_allowed_sellers_empty",
+   "trace_lines": 2,
+   "without_model": 2
+  },
+  {
+   "scenario": "X2_sale_end_moved_earlier",
+   "trace_lines": 2,
+   "without_model": 0
+  },
+  {
+   "scenario": "X3_resend_after_format_fix",
+   "trace_lines": 2,
+   "without_model": 1
+  },
+  {
+   "scenario": "X4_realert_after_suppression",
+   "trace_lines": 4,
+   "without_model": 1
+  },
+  {
+   "scenario": "X5_resend_after_measure_hold",
+   "trace_lines": 2,
+   "without_model": 1
+  },
+  {
+   "scenario": "Y1_user_reject_no_suppression",
+   "trace_lines": 2,
+   "without_model": 0
+  },
+  {
+   "scenario": "Y2_wording_rewrite",
+   "trace_lines": 1,
+   "without_model": 0
+  },
+  {
+   "scenario": "Y3_family_reply_without_message",
+   "trace_lines": 2,
+   "without_model": 2
+  },
+  {
+   "scenario": "Y4_agree_waits_for_better_price",
+   "trace_lines": 4,
+   "without_model": 1
+  },
+  {
+   "scenario": "Y5_purchase_price_protection",
+   "trace_lines": 6,
+   "without_model": 5
+  },
+  {
+   "scenario": "Y6_need_by_from_family",
+   "trace_lines": 3,
+   "without_model": 1
+  },
+  {
+   "scenario": "Y7_coupon_discount_shrinks",
+   "trace_lines": 2,
+   "without_model": 0
+  },
+  {
+   "scenario": "Y8_family_recipient_empty",
+   "trace_lines": 3,
+   "without_model": 2
+  },
+  {
+   "scenario": "Z_calendar_reject_only",
+   "trace_lines": 2,
+   "without_model": 0
+  }
+ ]
+}

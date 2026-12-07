@@ -65,7 +65,7 @@ def main() -> int:
 
     sc.run = lambda scenario, tmp: replay(scenario, tmp, gate_mode=config.gate_mode(),
                                           model_mode="anthropic", log=lambda s: None)
-    rows, ev_total, ev_match = [], 0, 0
+    rows, ev_total, ev_match, gate_only = [], 0, 0, 0
     for d in dirs:
         t0 = time.time()
         tmp = out / d.name
@@ -81,6 +81,7 @@ def main() -> int:
         exp = sc.expected(d)
         traces = sorted((tmp / "trace").glob("*.jsonl")) if (tmp / "trace").exists() else []
         recs = [json.loads(x) for x in traces[-1].read_text(encoding="utf-8").splitlines()] if traces else []
+        gate_only += sum(1 for r in recs if r.get("model") is None)
         for e, r in zip(exp, recs):
             ev_total += 1
             allowed = e["final_action_in"] if "final_action_in" in e else [e.get("final_action")]
@@ -92,7 +93,7 @@ def main() -> int:
 
     ok = sum(r["status"] == "일치" for r in rows)
     summary = run_meta() | {"scenarios": len(rows), "scenario_match": ok,
-                            "events": ev_total, "event_action_match": ev_match, "rows": rows}
+                            "events": ev_total, "event_action_match": ev_match, "trace_lines_without_model": gate_only, "rows": rows}
     (out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"\n시나리오 {ok}/{len(rows)} 일치 · 이벤트 최종 행동 {ev_match}/{ev_total} 일치 · 결과 {out}")
     return 0 if ok == len(rows) else 1

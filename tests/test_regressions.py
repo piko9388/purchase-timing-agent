@@ -417,3 +417,21 @@ def test_zero_padded_dates_count_as_mentions():
     for text in ("12/09까지", "12.09 마감", "12월 09일 종료", "12/9까지"):
         assert mentions_date(text, "2026-12-09"), text
     assert not mentions_date("12/19까지", "2026-12-09")
+
+
+def test_ingest_name_must_stand_alone_and_dates_not_dropped():
+    """GPT 최종 검증 2회차: 「불가나몰」을 가나몰로 받지 않고, 원문에 날짜가 있는데 sale_end 를 비우면 거부한다."""
+    from datetime import datetime as _dt
+    from purchase_agent import config as _c
+    from purchase_agent.ingest import validate_extraction
+    from purchase_agent.world import World
+    world = World.load(_c.REPO_ROOT / "examples" / "01_action")
+    at = _dt(2026, 12, 8, 9)
+    base = {"kind": "price_recorded", "type": "price_recorded", "item_id": "tab-x", "price": 449000,
+            "status": "ok", "note": "시험"}
+    _ev, bad = validate_extraction(base | {"seller": "가나몰", "sale_end": None}, "불가나몰 태블릿X 449,000원", world, at)
+    assert any("가나몰" in p for p in bad), bad
+    _ev, bad = validate_extraction(base | {"seller": "가나몰", "sale_end": None}, "[가나몰] 태블릿X 449,000원, 12/14까지", world, at)
+    assert any("sale_end" in p for p in bad), bad
+    ev, ok = validate_extraction(base | {"seller": "가나몰", "sale_end": "2026-12-14"}, "[가나몰] 태블릿X 449,000원, 12/14까지", world, at)
+    assert not ok and ev, ok
