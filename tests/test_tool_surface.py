@@ -1,4 +1,6 @@
-"""모델에 제시되는 도구가 이 에이전트의 도구 열 개뿐인지 확인한다.
+"""모델에 제시되는 도구가 이 에이전트의 도구 열 개 중 그 이벤트에 맞는 것뿐인지 확인한다.
+
+가격 · 쿠폰 · 프로필 이벤트: 읽기 6 · 카드 쓰기 · 승인 2(9개). 가족 답장 이벤트: 읽기 6 · record_family_decision(7개).
 
 Deep Agents 는 파일 · execute · task 같은 기본 도구를 늘 붙인다. ToolGuard 미들웨어가 그것을
 거르는지 보고, 거르지 않는 결함본에서는 이 검사가 실제로 기본 도구를 잡아내는지도 함께 본다.
@@ -15,22 +17,51 @@ from purchase_agent.tools import APPROVAL_TOOLS
 
 READ_TOOLS = {"get_user_profile", "get_price_stats", "get_coupon_observations", "get_checkout_options",
               "get_previous_alerts", "get_rejection_history"}
-OWN = READ_TOOLS | {"write_purchase_card", "propose_followup"} | set(APPROVAL_TOOLS)
+OWN = READ_TOOLS | {"write_purchase_card", "record_family_decision"} | set(APPROVAL_TOOLS)
+CARD_EVENT = OWN - {"record_family_decision"}
+FAMILY_EVENT = READ_TOOLS | {"record_family_decision"}
 BUILTIN_SAMPLE = {"ls", "read_file", "write_file", "edit_file", "task"}
 SCENARIO = config.REPO_ROOT / "examples" / "01_action"
 
 
-def _bound_after_replay(tmp_path):
+def _bound_after_replay(tmp_path, scenario=SCENARIO, upto=None):
     LAST_BOUND_TOOLS.clear()
-    runner.replay(SCENARIO, tmp_path, gate_mode="normal", model_mode="offline", log=lambda s: None)
-    return set(LAST_BOUND_TOOLS)
+    if upto is None:
+        runner.replay(scenario, tmp_path, gate_mode="normal", model_mode="offline", log=lambda s: None)
+        return set(LAST_BOUND_TOOLS)
+    seen = []
+    real = agent_mod.build_model
+
+    def spy(mode):
+        m, name = real(mode)
+        orig = m.bind_tools
+
+        def bind(tools, **kw):
+            out = orig(tools, **kw)
+            seen.append(set(LAST_BOUND_TOOLS))
+            return out
+        object.__setattr__(m, "bind_tools", bind)
+        return m, name
+    agent_mod.build_model, saved = spy, real
+    try:
+        runner.replay(scenario, tmp_path, gate_mode="normal", model_mode="offline", log=lambda s: None)
+    finally:
+        agent_mod.build_model = saved
+    return seen
 
 
 def test_only_own_tools_offered(tmp_path):
     bound = _bound_after_replay(tmp_path)
     assert bound, "모델에 제시된 도구를 재지 못함(0건)"
     assert len(OWN) == 10
-    assert bound == OWN, f"남은 것 {sorted(bound - OWN)} · 빠진 것 {sorted(OWN - bound)}"
+    assert bound == CARD_EVENT, f"남은 것 {sorted(bound - CARD_EVENT)} · 빠진 것 {sorted(CARD_EVENT - bound)}"
+
+
+def test_family_reply_event_offers_only_decision_tools(tmp_path):
+    """가족 답장 이벤트(10 의 e2)에서는 카드 · 승인 도구가 보이지 않고 record_family_decision 이 보인다."""
+    seen = _bound_after_replay(tmp_path, config.REPO_ROOT / "examples" / "10_conditional_consent", upto=True)
+    assert FAMILY_EVENT in seen, seen
+    assert CARD_EVENT in seen, seen
 
 
 def test_defective_variant_leaks_builtins(tmp_path, monkeypatch):

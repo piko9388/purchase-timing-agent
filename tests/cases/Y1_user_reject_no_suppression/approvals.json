@@ -1,0 +1,1 @@
+{"default": {"type": "approve"}, "events": {"e1": {"send_family_message": {"type": "reject", "message": "오늘은 내가 좀 더 볼게"}}}}

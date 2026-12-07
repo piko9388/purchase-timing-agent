@@ -1,0 +1,9 @@
+{"description": "(3단계 A.4) 구매 기록 뒤 감시를 멈춤. 구매 뒤 7일 안에 같은 판매처가 구매가보다 싸지면 한 줄 「가격 보호 · 차액 확인」 알림(424,000원, 10,000원 낮음). 그 밖 가격 · 가족 답장은 침묵(구매 완료). 7일이 지난 뒤(e6)의 더 싼 값도 침묵",
+ "expected": [
+  {"event_id": "e1", "final_action": "행동"},
+  {"event_id": "e2", "final_action": "구매 기록"},
+  {"event_id": "e3", "final_action": "가격 보호 알림", "reason_contains": "10,000원 낮음", "outbox_has": ["e3-tab-x-price-protection.txt"]},
+  {"event_id": "e4", "final_action": "침묵", "reason_contains": "구매 완료"},
+  {"event_id": "e5", "final_action": "침묵", "reason_contains": "구매 완료"},
+  {"event_id": "e6", "final_action": "침묵", "reason_contains": "구매 완료"}
+ ]}

@@ -1,3 +1,4 @@
 {"id": "e1", "at": "2026-12-08T09:00", "type": "price_recorded", "item_id": "tab-x", "seller": "가나몰", "price": 454000, "status": "ok"}
-{"id": "e2", "at": "2026-12-15T09:00", "type": "price_recorded", "item_id": "tab-x", "seller": "가나몰", "price": 454000, "status": "ok"}
-{"id": "e3", "at": "2026-12-22T08:00", "type": "price_recorded", "item_id": "tab-x", "seller": "가나몰", "price": 454000, "status": "ok"}
+{"id": "e2", "at": "2026-12-08T20:00", "type": "family_reply", "item_id": "tab-x", "text": "너무 비싸요"}
+{"id": "e3", "at": "2026-12-15T09:00", "type": "price_recorded", "item_id": "tab-x", "seller": "가나몰", "price": 454000, "status": "ok"}
+{"id": "e4", "at": "2026-12-22T08:00", "type": "price_recorded", "item_id": "tab-x", "seller": "가나몰", "price": 454000, "status": "ok"}

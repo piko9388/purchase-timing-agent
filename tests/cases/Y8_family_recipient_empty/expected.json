@@ -1,0 +1,6 @@
+{"description": "(3단계 C.3) profile_changed 의 family_recipient 는 비지 않은 문자열이어야 함. 빈 문자열 · null 은 입력 오류 보류",
+ "expected": [
+  {"event_id": "e1", "final_action": "행동"},
+  {"event_id": "e2", "final_action": "보류", "reason_contains": "family_recipient"},
+  {"event_id": "e3", "final_action": "보류", "reason_contains": "family_recipient"}
+ ]}

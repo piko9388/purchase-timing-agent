@@ -9,8 +9,9 @@ from purchase_agent import config
 from purchase_agent.runner import replay
 from purchase_agent.world import load_events
 
-REQUIRED_KEYS = ("run_id", "run_at", "event", "gate", "evidence", "tool_calls", "approvals", "final_action",
-                 "reason", "thread_id", "pending_interrupts")
+REQUIRED_KEYS = ("run_id", "run_at", "clock_note", "event", "gate", "evidence", "tool_calls", "approvals",
+                 "final_action", "reason", "thread_id", "pending_interrupts", "outcome")
+CODE_ONLY_ACTIONS = ("침묵", "보류", "구매 기록", "가격 보호 알림")
 READ_TOOLS = {"get_user_profile", "get_price_stats", "get_coupon_observations", "get_checkout_options",
               "get_previous_alerts", "get_rejection_history"}
 
@@ -36,7 +37,7 @@ def check_inventory(dirs: list[Path], minimum: int) -> set[str]:
         exp = expected(s)
         assert exp, f"{s.name}: 기대값 0건"
         assert len(exp) == len(load_events(s)), f"{s.name}: 기대값 수와 이벤트 수가 다릅니다"
-        actions |= {e["final_action"] for e in exp}
+        actions |= {e["final_action"] for e in exp if "final_action" in e}
     return actions
 
 
@@ -56,7 +57,10 @@ def check_scenario(scenario: Path, tmp_path: Path) -> dict:
     for rec, e in zip(recs, exp):
         where = f"{scenario.name}/{e['event_id']}"
         assert rec["event"]["id"] == e["event_id"], where
-        assert rec["final_action"] == e["final_action"], f"{where}: {rec['final_action']} — {rec['reason']}"
+        if "final_action" in e:
+            assert rec["final_action"] == e["final_action"], f"{where}: {rec['final_action']} — {rec['reason']}"
+        if "final_action_in" in e:
+            assert rec["final_action"] in e["final_action_in"], f"{where}: {rec['final_action']} — {rec['reason']}"
         if "reason_contains" in e:
             assert e["reason_contains"] in rec["reason"], f"{where}: {rec['reason']}"
         card = rec.get("card") or {}
@@ -84,6 +88,22 @@ def check_scenario(scenario: Path, tmp_path: Path) -> dict:
         if "rejection_target_below" in e:
             t = rej and rej["suggested_target"]
             assert t is None or 0 < t < e["rejection_target_below"], f"{where}: 제안 목표가 {t}"
+        fd = rec.get("family_decision") or {}
+        if "family_decision_in" in e:
+            assert fd.get("decision") in e["family_decision_in"], f"{where}: 가족 결정 {fd.get('decision')}"
+        if "decision_target_range" in e:
+            lo, hi = e["decision_target_range"]
+            t = fd.get("suggested_target") or fd.get("condition_price")
+            assert t is not None and lo <= t <= hi, f"{where}: 가족 결정 금액 {t}"
+        if "consent_decision" in e:
+            con = rec["state_after"]["consent"]
+            assert con is not None and con["decision"] == e["consent_decision"], f"{where}: 동의 기록 {con}"
+        if "need_by" in e:
+            assert rec["state_after"]["need_by"] == e["need_by"], f"{where}: need_by {rec['state_after']['need_by']}"
+        if "family_message" in e:
+            sent = f"{e['event_id']}-{rec['item_id']}-family-message.txt" in {
+                Path(p).name for p in rec.get("outbox") or []}
+            assert sent == e["family_message"], f"{where}: 가족 메시지 파일 {'있음' if sent else '없음'}"
         if "seller_in" in e:
             assert card.get("seller") in e["seller_in"], f"{where}: 판매처 {card.get('seller')}"
         for key in e.get("notes_present", []):
@@ -96,8 +116,14 @@ def check_scenario(scenario: Path, tmp_path: Path) -> dict:
         if "ics_date" in e:
             ics = (outbox / f"{e['event_id']}-tab-x-sale-end.ics").read_text(encoding="utf-8")
             assert f"DTSTART;VALUE=DATE:{e['ics_date']}" in ics, f"{where}: {ics}"
-        if rec["final_action"] in ("침묵", "보류"):
+        if rec["final_action"] in CODE_ONLY_ACTIONS:
             assert rec["tool_calls"] == [] and rec["model"] is None, f"{where}: 관문에서 끝나야 하는데 모델을 불렀습니다"
+            assert rec["evidence"].get("gate_view") is not None or rec["gate"]["verdict"] == "hold", \
+                f"{where}: 관문이 본 값(evidence.gate_view)이 없습니다"
+        elif rec["event"].get("type") == "family_reply":
+            called = {t["name"] for t in rec["tool_calls"]}
+            assert "write_purchase_card" not in called, f"{where}: 가족 답장 이벤트에서 카드를 썼습니다"
+            assert "send_family_message" not in called, f"{where}: 가족 답장 이벤트에서 가족 메시지를 불렀습니다"
         else:
             called = {t["name"] for t in rec["tool_calls"]}
             assert READ_TOOLS <= called, f"{where}: 읽기 도구 누락 {READ_TOOLS - called}"

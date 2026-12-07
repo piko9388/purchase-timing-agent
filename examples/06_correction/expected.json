@@ -1,5 +1,5 @@
-{"description": "지난 알림(434,000원)의 근거였던 쿠폰가가 7일을 넘겨 오래됨 → 쿠폰을 빼고 다시 판단해 정정 카드(기다리기). 늦게 입력된 오래된 쿠폰가는 제외",
+{"description": "지난 알림(434,000원)의 근거였던 쿠폰가를 7일 넘게 다시 확인하지 못함 → 쿠폰을 빼고 다시 판단해 정정 카드(기다리기). 늦게 입력된 오래된 쿠폰가는 제외",
  "expected": [
   {"event_id": "e1", "final_action": "정정", "decision": "wait", "seller": "다라마켓", "final_price": 445000, "reason_contains": "obs-old"},
-  {"event_id": "e2", "final_action": "침묵", "reason_contains": "오래됨"}
+  {"event_id": "e2", "final_action": "침묵", "reason_contains": "7일 넘게 다시 확인하지 못한"}
  ]}

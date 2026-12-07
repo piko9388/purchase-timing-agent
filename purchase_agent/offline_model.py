@@ -7,9 +7,11 @@ LangChain 채팅 모델 인터페이스(BaseChatModel)를 따르고, 대화 기�
 
 - 판매처: need_by 가 있으면 상한 이하이면서 제때 도착하는 후보 안에서, 그다음 선호(lowest_price 결제 예상가 최저 ·
   fast_delivery 도착 최단)로 고른다. 최저가가 아니거나 늦게 도착하면 tradeoff_note 를 도구 값으로 쓴다.
-- 이력: 지난 알림 · 거절 기록이 있으면 history_note 를 도구 값으로 쓴다.
-- 거절 해석: 사유 문장에서 금액(「41만 원」)과 날짜 표현(「다음 달」 · 「20일 전」)을 뽑고, 나머지는
-  gate.classify_rejection 의 문자열 규칙으로 범주를 정한다.
+- 이력: 지난 알림 · 가족 답장 기록이 있으면 history_note 를 도구 값으로 쓴다.
+- 가족 메시지 초안: 결제 예상가를 90일 평소 결제가(결제가끼리)와 견준다.
+- 사용자가 가족 메시지를 문구 문제(말투 · 표현 등)로 거절하면 한 번만 고쳐 다시 묻는다.
+- 가족 답장 해석: 답장 문장에서 금액(「41만 원」) · 날짜 표현(「이번 달」 · 「다음 달」 · 「다음 주 월급」 · 「20일 전」) ·
+  허락 표현(「좋아」 · 「바로 사」)을 뽑고, 나머지는 gate.classify_rejection 의 문자열 규칙으로 거절 범주를 정한다.
 """
 
 from __future__ import annotations
@@ -23,7 +25,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
-from .checks import FOLLOWUP_CATEGORIES, parse_won_amounts
+from .checks import FOLLOWUP_CATEGORIES, default_budget_target, parse_won_amounts
 from .gate import classify_rejection
 
 READ_TOOLS = ("get_user_profile", "get_price_stats", "get_coupon_observations", "get_checkout_options",
@@ -32,7 +34,11 @@ REJECTED_PREFIX = "User rejected the tool call"
 
 _JSON_BLOCK = re.compile(r"```json\s*(\{.*?\})\s*```", re.S)
 _REASON = re.compile(r"with reason:\s*(.*)\Z", re.S)
-_DAY_BEFORE = re.compile(r"(\d{1,2})\s*일\s*(?:전|까지|안)")
+_DAY_BEFORE = re.compile(r"(\d{1,2})\s*일\s*(전|까지|안)")
+_DAY_AFTER = re.compile(r"(?:(\d{1,2})\s*월\s*)?(\d{1,2})\s*일\s*(?:이후|뒤|부터)")
+WORDING_WORDS = ("말투", "문구", "표현", "어색", "딱딱", "길어", "다시 써")
+AGREE_WORDS = ("좋아", "사도 돼", "사도 되", "괜찮아", "그래", "오케이", "그걸로 사", "사자")
+CONDITION_WORDS = ("이면", "밑이면", "이하면", "아래면", "까지만", "바로 사", "받으면")
 
 
 def _won(n: int | None) -> str:
@@ -72,15 +78,24 @@ def _tradeoff_note(chosen: dict, within: list[dict], need_by: str | None) -> str
     return " ".join(parts) or None
 
 
-def _history_note(prev: dict | None, rej: dict | None, final: int) -> str | None:
+def _history_note(prev: dict | None, rej: dict | None, final: int, consent: dict | None = None) -> str | None:
     parts = []
+    if consent:
+        label = "동의하셨습니다" if consent.get("decision") == "agree" else "조건부로 동의하셨습니다"
+        s = f"지난번 가족이 「{consent.get('reason')}」라며 {label}"
+        base = consent.get("last_notified_price") or consent.get("condition_price")
+        if base and base != final:
+            s += f". 오늘은 그 값({_won(base)})보다 {_won(abs(base - final))} {'낮습니다' if final < base else '높습니다'}."
+        else:
+            s += "."
+        parts.append(s)
     if rej:
         target = rej.get("suggested_target")
         s = f"지난번 가족이 「{rej.get('reason')}」라며 미루셨습니다"
         if target:
             s += f"(그때 정한 제안가 {_won(target)})"
             s += (f". 오늘 {_won(final)}이라 그 제안가에 닿았습니다." if final <= target
-                  else f". 오늘 {_won(final)}로 아직 그 제안가보다 {_won(final - target)} 높습니다.")
+                  else f". 오늘 {_won(final)}으로 아직 그 제안가보다 {_won(final - target)} 높습니다.")
         else:
             s += "."
         parts.append(s)
@@ -126,8 +141,16 @@ def judge(task: dict, reads: dict[str, Any]) -> dict:
         why += " 지금 사기를 권합니다."
     else:
         why += f" 지금 사기 상한(min(목표가, 예산)) {_won(cap)}보다 {_won(final - cap)} 높아 기다리기를 권합니다."
+    message = None
+    if buy and task.get("mode") != "consented":
+        name = stats["name"]
+        until = f" {chosen['sale_end']}까지래요." if chosen.get("sale_end") else ""
+        compare = (f"(90일 평소 결제가 {_won(usual_card)}보다 {_won(usual_card - final)} 낮아요)"
+                   if usual_card and usual_card > final else "")
+        message = f"{name}, {chosen['seller']}에서 {_won(final)}에 사려고 해요{compare}.{until} 괜찮을까요?"
     card = {
         "item_id": task["item_id"],
+        "family_message": message,
         "decision": "buy_now" if buy else "wait",
         "seller": chosen["seller"],
         "final_price": final,
@@ -139,7 +162,8 @@ def judge(task: dict, reads: dict[str, Any]) -> dict:
         "correction_note": None,
         "tradeoff_note": tradeoff if buy else None,
         "history_note": _history_note(reads["get_previous_alerts"].get("previous_alert"),
-                                      reads["get_rejection_history"].get("rejection"), final),
+                                      reads["get_rejection_history"].get("rejection"), final,
+                                      reads["get_rejection_history"].get("consent")),
     }
     if task.get("mode") == "correction":
         prev = task.get("previous_alert") or {}
@@ -152,7 +176,7 @@ def judge(task: dict, reads: dict[str, Any]) -> dict:
     return card
 
 
-# ---- 거절 사유 해석(단순 규칙) ----
+# ---- 가족 답장 해석(단순 규칙) ----
 DEFAULT_DAYS = {"budget": 14, "not_needed": 30, "other": 7}
 
 
@@ -160,35 +184,71 @@ def _next_month_first(today: date) -> date:
     return (today.replace(day=1) + timedelta(days=32)).replace(day=1)
 
 
-def interpret_rejection(reason: str, today: date, rejected_price: int) -> dict:
-    """사유 문장 → propose_followup 인자. 금액 · 날짜 표현만 뽑는 단순 해석이다."""
-    amounts = [a for a in parse_won_amounts(reason) if 0 < a < rejected_price]
-    base = classify_rejection(reason)
-    day_before = _DAY_BEFORE.search(reason)
-    if day_before and "받" in reason:
-        day = int(day_before.group(1))
-        need = today.replace(day=day) if day >= today.day else _next_month_first(today).replace(day=day)
-        return {"reason_category": "deadline", "suppress_until": (today + timedelta(days=1)).isoformat(),
-                "retarget_price": amounts[0] if amounts else None,
-                "note": f"{need.month}월 {need.day}일 전에 받아야 한다는 조건으로 읽었습니다. 하루 뒤 더 빠른 곳을 다시 봅니다."}
-    if "다음 달" in reason or "다음달" in reason:
-        until = _next_month_first(today)
-        return {"reason_category": "wait_until", "suppress_until": until.isoformat(),
-                "retarget_price": amounts[0] if amounts else None,
-                "note": f"다음 달({until.isoformat()})부터 다시 보자는 뜻으로 읽었습니다"
-                        + (f". 그 전이라도 {_won(amounts[0])} 이하면 알립니다." if amounts else ".")}
-    category = "budget" if amounts else base
+def _next_week_saturday(today: date) -> date:
+    """「다음 주 월급」: 다음 주 금요일 다음 날."""
+    monday = today + timedelta(days=7 - today.weekday())
+    return monday + timedelta(days=5)
+
+
+def _day_in_month(today: date, day: int, month: int | None = None) -> date:
+    if month:
+        year = today.year + (1 if month < today.month else 0)
+        return date(year, month, day)
+    return today.replace(day=day) if day >= today.day else _next_month_first(today).replace(day=day)
+
+
+def interpret_reply(text: str, today: date, sent_price: int) -> dict:
+    """가족 답장 문장 → record_family_decision 인자. 금액 · 날짜 · 허락 표현만 뽑는 단순 해석이다."""
+    amounts = [a for a in parse_won_amounts(text) if 0 < a < sent_price]
+    need_by = None
+    if (m := _DAY_BEFORE.search(text)) and "받" in text:
+        day = _day_in_month(today, int(m.group(1)))
+        need_by = (day - timedelta(days=1)) if m.group(2) == "전" else day
+    nb = need_by.isoformat() if need_by else None
+    waiting = any(w in text for w in ("다음 달", "다음달", "보너스", "월급", "이번 달", "이번달", "이후", "부터"))
+    refusing = classify_rejection(text) in ("budget", "not_needed") or any(w in text for w in ("안 돼", "안돼", "말자"))
+    agreeing = any(w in text for w in AGREE_WORDS)
+    conditional = any(w in text for w in CONDITION_WORDS)
+
+    if not waiting and not refusing and (amounts or need_by) and (agreeing or conditional or need_by):
+        cond = []
+        if amounts:
+            cond.append(f"{_won(amounts[0])} 이하")
+        if nb:
+            cond.append(f"{nb} 까지 도착")
+        return {"decision": "conditional", "suppress_until": None, "retarget_price": amounts[0] if amounts else None,
+                "need_by": nb, "note": f"{' · '.join(cond)}이면 사도 된다는 조건부 동의로 읽었습니다."}
+    if agreeing and not waiting and not refusing and not amounts:
+        return {"decision": "agree", "suppress_until": None, "retarget_price": None, "need_by": nb,
+                "note": "그대로 사도 된다는 동의로 읽었습니다."}
     target = amounts[0] if amounts else None
-    if target is None and category == "budget":
-        target = (int(rejected_price * 0.95) // 10000) * 10000 or None
-    return {"reason_category": category,
-            "suppress_until": (today + timedelta(days=DEFAULT_DAYS.get(category, 7))).isoformat(),
-            "retarget_price": target if category in ("budget", "other") else None,
-            "note": f"사유를 「{FOLLOWUP_CATEGORIES.get(category, category)}」 범주로 읽었습니다"
-                    + (f". {_won(target)} 이하면 다시 알립니다." if target else ".")}
+    after = _DAY_AFTER.search(text)
+    if "다음 주" in text and "월급" in text:
+        until, decision, why = _next_week_saturday(today), "wait_until", "다음 주 월급 뒤(다음 주 금요일 다음 날)"
+    elif "다음 달" in text or "다음달" in text:
+        until, decision, why = _next_month_first(today), "wait_until", "다음 달"
+    elif "이번 달" in text or "이번달" in text:
+        until, decision, why = _next_month_first(today), "reject", "이번 달은 안 된다(그 달 말일 다음 날까지)"
+    elif after:
+        until = _day_in_month(today, int(after.group(2)), int(after.group(1)) if after.group(1) else None)
+        decision, why = "wait_until", f"{until.isoformat()} 이후"
+    else:
+        category = "budget" if amounts else classify_rejection(text)
+        until = today + timedelta(days=DEFAULT_DAYS.get(category, 7))
+        decision, why = "reject", f"「{FOLLOWUP_CATEGORIES.get(category, category)}」 거절"
+        if category == "budget" and target is None:
+            target = default_budget_target(sent_price)
+    return {"decision": decision, "suppress_until": until.isoformat(), "retarget_price": target, "need_by": nb,
+            "note": f"{why}로 읽었습니다" + (f". 그 전이라도 {_won(target)} 이하면 다시 알립니다." if target else ".")}
 
 
-def _rejection_reason(m: ToolMessage) -> str | None:
+def rewrite_message(message: str) -> str:
+    """사용자가 문구 문제로 거절한 가족 메시지를 한 번 고쳐 쓴다(대역 모델: 짧고 부드럽게)."""
+    head = message.split("(")[0].split(".")[0].strip()
+    return f"{head}. 어때요?"
+
+
+def _user_rejection_reason(m: ToolMessage) -> str | None:
     text = str(m.content)
     if m.status != "error" or not text.startswith(REJECTED_PREFIX):
         return None
@@ -211,17 +271,35 @@ class OfflinePolicyModel(BaseChatModel):
                                for t in tools]
         return self
 
-    def followup_args(self, reason: str, task: dict, card: dict, reads: dict) -> dict:
+    def decision_args(self, text: str, task: dict, reads: dict) -> dict:
         """시험이 바꿔 끼울 수 있게 한 겹 둔다."""
         today = date.fromisoformat(task.get("today") or str(task["event"]["at"])[:10])
-        return interpret_rejection(reason, today, card["final_price"])
+        sent = task.get("sent_message") or {}
+        return interpret_reply(text, today, sent.get("final_price") or 10 ** 9)
+
+    def _family_reply(self, task: dict, tail: list, calls_made: list, n: int) -> AIMessage:
+        item = task.get("item_id")
+        if not calls_made:
+            return AIMessage(content="", tool_calls=[
+                {"name": name, "args": {"item_id": item}, "id": f"call-{n + i}"}
+                for i, name in enumerate(("get_price_stats", "get_rejection_history"))])
+        results = [m for m in tail if isinstance(m, ToolMessage) and m.name == "record_family_decision"]
+        reads = {m.name: m for m in tail if isinstance(m, ToolMessage)}
+        if (not results or results[-1].status == "error") and len(results) < 2:
+            args = self.decision_args(task.get("family_reply") or "", task, reads)
+            return AIMessage(content="", tool_calls=[{"name": "record_family_decision", "args": args, "id": f"call-{n}"}])
+        last = results[-1]
+        return AIMessage(content=("가족 답장을 기록했습니다: " if last.status != "error" else "가족 답장을 기록하지 못했습니다: ")
+                         + str(last.content))
 
     def _next(self, messages: list[BaseMessage]) -> AIMessage:
         task, tail = _task(messages)
         item = task.get("item_id")
         calls_made = [tc for m in tail if isinstance(m, AIMessage) for tc in m.tool_calls]
-        results = {m.name: m for m in tail if isinstance(m, ToolMessage)}
         n = len(calls_made)
+        if "family_reply" in task:
+            return self._family_reply(task, tail, calls_made, n)
+        results = {m.name: m for m in tail if isinstance(m, ToolMessage)}
 
         if not any(tc["name"] in READ_TOOLS for tc in calls_made):
             return AIMessage(content="", tool_calls=[
@@ -239,6 +317,7 @@ class OfflinePolicyModel(BaseChatModel):
 
         card = write_calls[-1]["args"]
         asked = {tc["name"] for tc in calls_made}
+        consented = task.get("mode") == "consented"
         if card["decision"] == "buy_now" and not asked & {"register_sale_end_ics", "send_family_message"}:
             name = reads["get_price_stats"]["name"]
             today = str(task.get("today") or (task.get("event") or {}).get("at", ""))[:10]
@@ -247,27 +326,31 @@ class OfflinePolicyModel(BaseChatModel):
                 calls.append({"name": "register_sale_end_ics", "id": f"call-{n}", "args": {
                     "item_id": item, "title": f"{name} 세일 종료({card['seller']})",
                     "sale_end_date": card["sale_end"]}})
-            until = f" {card['sale_end']}까지래요." if card.get("sale_end") else ""
-            calls.append({"name": "send_family_message", "id": f"call-{n + 1}", "args": {
-                "recipient": reads["get_user_profile"].get("family_recipient", "가족"),
-                "message": f"{name}, {card['seller']}에서 {_won(card['final_price'])}에 사려고 해요"
-                           f"(90일 평소가 {_won(card['usual_price_90d'])}).{until} 괜찮을까요?"}})
-            return AIMessage(content="", tool_calls=calls)
+            if not consented:
+                calls.append({"name": "send_family_message", "id": f"call-{n + 1}", "args": {
+                    "recipient": reads["get_user_profile"].get("family_recipient", "가족"),
+                    "message": card.get("family_message") or f"{name}, {card['seller']}에서 {_won(card['final_price'])}에 "
+                                                              f"사려고 해요. 괜찮을까요?"}})
+            if calls:
+                return AIMessage(content="", tool_calls=calls)
 
-        # 가족이 거절했으면 사유 문장을 읽고 후속 조건을 제안한다(검증 실패 시 한 번 더)
-        family = results.get("send_family_message")
-        reason = _rejection_reason(family) if family is not None else None
-        tries = [tc for tc in calls_made if tc["name"] == "propose_followup"]
-        done = results.get("propose_followup") is not None and results["propose_followup"].status != "error"
-        if reason is not None and not done and len(tries) < 2:
-            args = self.followup_args(reason, task, card, reads)
-            return AIMessage(content="", tool_calls=[{"name": "propose_followup", "args": args, "id": f"call-{n}"}])
+        # 사용자가 가족 메시지를 문구 문제로 거절했으면 한 번만 고쳐 다시 묻는다
+        sends = [m for m in tail if isinstance(m, ToolMessage) and m.name == "send_family_message"]
+        send_calls = [tc for tc in calls_made if tc["name"] == "send_family_message"]
+        if len(sends) == 1 and len(send_calls) == 1:
+            why = _user_rejection_reason(sends[0])
+            if why is not None and any(w in why for w in WORDING_WORDS):
+                return AIMessage(content="", tool_calls=[{"name": "send_family_message", "id": f"call-{n}", "args": {
+                    "recipient": send_calls[0]["args"]["recipient"],
+                    "message": rewrite_message(send_calls[0]["args"]["message"])}}])
 
         outcome = []
-        for tname in ("register_sale_end_ics", "send_family_message", "propose_followup"):
+        for tname in ("register_sale_end_ics", "send_family_message"):
             if tname in results:
                 m = results[tname]
-                outcome.append(f"{tname}: {'거절 · 오류' if m.status == 'error' else '완료'}")
+                state = ("사용자 거절 · 보내지 않음" if _user_rejection_reason(m) is not None
+                         else "오류" if m.status == "error" else "완료")
+                outcome.append(f"{tname}: {state}")
         verdict = "지금 사기" if card["decision"] == "buy_now" else "기다리기"
         return AIMessage(content=f"판단: {verdict} · {card['seller']} {_won(card['final_price'])}. "
                                  + (" / ".join(outcome) if outcome else "승인 행동 없음"))

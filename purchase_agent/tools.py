@@ -1,7 +1,8 @@
-"""② 판단에 주는 도구: 읽기 6개 · 쓰기 2개(구매 준비 한 장 · 거절 뒤 후속 조건) · 승인 필요 2개(.ics 등록 · 가족 메시지).
+"""② 판단에 주는 도구: 읽기 6개 · 쓰기 2개(구매 준비 한 장 · 가족 답장 해석) · 승인 필요 2개(.ics 등록 · 가족 메시지).
 
-승인 필요 도구는 실제로 보내지 않고 outbox/ 에 파일로만 남긴다.
-도구가 거부할 때는 ToolException 을 던져 실행 기록에 status=error 로 남긴다.
+승인 필요 도구는 실제로 보내지 않고 outbox/ 에 파일로만 남긴다. 승인 관문(interrupt_on)은 사용자 본인의 승인이다.
+가족의 답은 승인 관문이 아니라 family_reply 이벤트로 들어오고, record_family_decision 으로 해석한다.
+도구가 거부할 때는 ToolException 을 던져 실행 기록에 status=error 로 남긴다(사용자가 승인 관문에서 거절한 호출은 rejected).
 인자 형식이 틀려도(예: 금액을 문자열로) 예외로 멈추지 않고 오류 문장을 모델에 돌려준다.
 """
 
@@ -20,11 +21,16 @@ from pydantic import BaseModel, Field
 
 from . import checks
 from .config import LOCAL_TZ, judgment_checks
-from .gate import GateResult
-from .world import World, parse_date, won
+from .gate import GateResult, active_consent, classify_rejection
+from .world import World, josa, parse_date, won
 
+READ_TOOLS = ("get_user_profile", "get_price_stats", "get_coupon_observations", "get_checkout_options",
+              "get_previous_alerts", "get_rejection_history")
 APPROVAL_TOOLS = ("register_sale_end_ics", "send_family_message")
+CARD_EVENT_TOOLS = READ_TOOLS + ("write_purchase_card",) + APPROVAL_TOOLS
+FAMILY_EVENT_TOOLS = READ_TOOLS + ("record_family_decision",)
 REJECTED_PREFIX = "User rejected the tool call"
+MESSAGE_REWRITES = 1  # 사용자가 가족 메시지를 거절한 뒤 문구를 고쳐 다시 묻는 횟수(같은 이벤트)
 
 
 @dataclass
@@ -38,8 +44,16 @@ class EventContext:
     evidence: dict = field(default_factory=dict)
     card: dict | None = None
     written: list[str] = field(default_factory=list)
-    family_rejection: str | None = None  # 이번 이벤트에서 사람이 가족 메시지를 거절한 사유(재개 전에 run_agent 가 채움)
-    followup: dict | None = None  # 검증을 통과한 모델 제안 후속 조건(억제 정책 모양)
+    family_decision: dict | None = None  # 검증을 통과한 가족 결정(family_reply 이벤트)
+    card_view: dict | None = None  # 카드를 다시 그릴 때 쓰는 값(option · stats · need_by)
+
+    @property
+    def is_family_reply(self) -> bool:
+        return self.event.get("type") == "family_reply"
+
+    @property
+    def allowed_tools(self) -> tuple[str, ...]:
+        return FAMILY_EVENT_TOOLS if self.is_family_reply else CARD_EVENT_TOOLS
 
     @property
     def excluded(self) -> set[str]:
@@ -72,23 +86,32 @@ class PurchaseCard(BaseModel):
         "need_by 보다 늦게 도착하는 곳을 고르면 그 도착 예정일(arrive_on)과 늦는다는 사실을 적어야 함. "
         "금액은 도구 값이나 두 도구 값의 차이만"))
     history_note: str | None = Field(default=None, description=(
-        "get_previous_alerts 의 previous_alert 나 get_rejection_history 의 rejection 이 있으면 필수, 없으면 null. "
-        "지난번 알림 · 거절과 오늘이 어떻게 이어지는지 1~2문장(예: 지난번 예산 초과로 미루셨고 오늘 그때 정한 제안가에 닿음). "
+        "get_previous_alerts 의 previous_alert 나 get_rejection_history 의 rejection · consent 가 있으면 필수, 없으면 null. "
+        "지난번 알림 · 가족 답장과 오늘이 어떻게 이어지는지 1~2문장(예: 지난번 가족이 41만 원 이하로 하자고 했고 오늘 그 값에 닿음). "
         "금액은 도구 값이나 두 도구 값의 차이만"))
+    family_message: str | None = Field(default=None, description=(
+        "지금 사기이고 가족 동의가 아직 없을 때 send_family_message 로 보낼 메시지 초안(카드에 미리보기로 실림). "
+        "결제가는 결제가끼리(90일 평소 결제가)만 견주고, 금액은 도구 값이나 그 차이만. 기다리기 · 가족 동의 뒤에는 null"))
 
 
-class FollowupProposal(BaseModel):
-    """가족이 구매 메시지를 거절했을 때, 사유 문장을 읽고 내는 후속 조건."""
+class FamilyDecision(BaseModel):
+    """가족 답장(family_reply)의 자유 문장을 읽고 내는 가족 결정."""
 
-    reason_category: str = Field(description=(
-        "사유 범주 하나: budget(값 · 예산 부담) · not_needed(지금은 필요 없음) · "
-        "wait_until(특정 시점 뒤에 다시, 예: 보너스 · 월급 뒤) · deadline(받아야 하는 날짜 조건) · other"))
-    suppress_until: str = Field(description=(
-        "이 날짜 0시 전까지 같은 물건 알림을 멈춘다. YYYY-MM-DD, 오늘 뒤 1~90일 안"))
+    decision: str = Field(description=(
+        "agree · reject · conditional · wait_until 중 하나. agree: 그대로 사도 됨 · reject: 지금은 사지 않음(값 부담 · 필요 없음 등) · "
+        "conditional: 조건이 맞으면 사도 됨(예: 「40만 원 밑이면 바로 사」 → retarget_price, 「20일 전에 받으면」 → need_by) · "
+        "wait_until: 특정 시점 뒤에 다시(예: 「다음 달 보너스 들어오면」)"))
+    suppress_until: str | None = Field(default=None, description=(
+        "reject · wait_until: 이 날짜 0시 전까지 같은 물건 알림을 멈춘다(필수). conditional: 조건부 동의가 유효한 마지막 다음 날"
+        "(없으면 null, 코드가 30일). agree: null. YYYY-MM-DD, 오늘 뒤 1~90일 안"))
     retarget_price: int | None = Field(default=None, description=(
-        "억제 중이라도 결제 예상가가 이 값 이하로 내려오면 다시 알린다(원, 정수). 거절된 결제 예상가보다 낮고 "
-        "90일 판매가 최저(get_price_stats 의 low_90d)의 70% 이상. 가격 조건이 없으면 null"))
-    note: str = Field(description="사유 문장을 어떻게 읽었는지 한 문장(사람이 보는 기록)")
+        "reject · wait_until: 억제 중이라도 결제 예상가가 이 값 이하면 다시 알린다. conditional: 동의 조건 금액(이 값 이하면 "
+        "가족에게 다시 묻지 않고 사용자에게 결제 안내). 원, 정수. 보낸 메시지의 결제 예상가보다 낮고 90일 판매가 최저(low_90d)의 "
+        "70% 이상. agree 이거나 가격 조건이 없으면 null"))
+    need_by: str | None = Field(default=None, description=(
+        "답장에 받아야 하는 날짜가 있으면 그날(YYYY-MM-DD, 그날까지 도착해야 함). 「20일 전에는」 → 19일. 프로필 need_by 로 "
+        "저장되어 이후 판매처 선택에 쓰인다. 없으면 null"))
+    note: str = Field(description="답장 문장을 어떻게 읽었는지 한 문장(사람이 보는 기록)")
 
 
 # ---- 승인 도구 선행 조건 ----
@@ -98,30 +121,72 @@ def _verified_card_args(messages: list) -> dict | None:
               if isinstance(m, ToolMessage) and m.name == "write_purchase_card" and m.status != "error"]
     if not ok_ids:
         return None
+    return _call_args(messages, ok_ids[-1])
+
+
+def _call_args(messages: list, call_id: str | None) -> dict | None:
     for m in messages:
         if isinstance(m, AIMessage):
             for tc in m.tool_calls:
-                if tc["id"] == ok_ids[-1]:
+                if tc["id"] == call_id:
                     return tc["args"]
     return None
+
+
+def is_user_rejection(m) -> bool:
+    """승인 관문에서 사용자가 거절한 도구 결과인지(HITL 이 만든 결과 문장)."""
+    return isinstance(m, ToolMessage) and m.status == "error" and str(m.content).startswith(REJECTED_PREFIX)
 
 
 def approval_problem(ctx: EventContext, name: str, args: dict, messages: list, call_id: str | None) -> str | None:
     """승인 도구를 사람에게 묻기 전에 확인한다. 문제가 있으면 사유(묻지 않고 즉시 거부), 없으면 None.
 
     대화 기록(이번 도구 단계 이전)만 보고 정하므로, 승인 중단 뒤 재개할 때도 같은 답을 낸다.
+    - 캘린더: 사용자가 이번 이벤트에서 거절했으면 다시 묻지 않는다.
+    - 가족 메시지: 사용자가 거절한 뒤 문구를 고쳐 한 번(MESSAGE_REWRITES)만 다시 물을 수 있다. 같은 문구는 막는다.
+      가족이 이미 동의(또는 조건부 동의)한 물건이면 가족에게 다시 묻지 않는다.
     """
-    rejected_before = [m for m in messages if isinstance(m, ToolMessage) and m.name == name
-                       and m.status == "error" and str(m.content).startswith(REJECTED_PREFIX)
-                       and m.tool_call_id != call_id]
-    if rejected_before:
-        return f"{name} 는 이번 이벤트에서 사람이 이미 거절했습니다. 다시 부르지 마십시오."
+    rejected_before = [m for m in messages if is_user_rejection(m) and m.name == name and m.tool_call_id != call_id]
+    if name == "register_sale_end_ics" and rejected_before:
+        return f"{name} 는 이번 이벤트에서 사용자가 이미 거절했습니다. 다시 부르지 마십시오."
+    if name == "send_family_message":
+        if consent := active_consent(ctx.world, ctx.gate.item_id):
+            return (f"가족이 이미 {'동의' if consent['decision'] == 'agree' else '조건부 동의'}했습니다"
+                    f"({consent['at']}). 가족에게 다시 묻지 않습니다. 카드로 사용자에게만 알리십시오.")
+        if len(rejected_before) > MESSAGE_REWRITES:
+            return "사용자가 가족 메시지를 이미 두 번 거절했습니다. 다시 부르지 마십시오(보내지 않음으로 끝냅니다)."
+        if rejected_before:
+            old = [(_call_args(messages, m.tool_call_id) or {}).get("message", "") for m in rejected_before]
+            if any(_same_text(o, args.get("message")) for o in old):
+                return ("사용자가 거절한 메시지와 같은 문구입니다. 거절 사유가 문구 문제면 고쳐서 한 번만 다시 부르고, "
+                        "아니면 다시 부르지 마십시오.")
     card = _verified_card_args(messages)
     if card is None:
         return "검증을 통과한 구매 준비 카드가 아직 없습니다. write_purchase_card 가 성공한 뒤에만 부를 수 있습니다."
     if card.get("decision") != "buy_now":
         return "카드 판단이 기다리기(wait)입니다. 승인 도구는 지금 사기(buy_now)일 때만 부릅니다."
-    return _arg_problem(ctx, name, args, card)
+    if problem := _arg_problem(ctx, name, args, card):
+        return problem
+    proposed = _call_args(messages, call_id)
+    # 사람이 고친 문구(edit)는 검사하지 않는다. 모델이 쓴 문구만 금액 · 깨진 글자를 본다.
+    if name == "send_family_message" and (proposed is None or proposed == args) and judgment_checks():
+        text = args.get("message") or ""
+        problems = checks.garbled_problems("message", text) + checks.amount_problems(
+            "message", text, card_amounts(ctx))
+        if problems:
+            return " ".join(problems)
+    return None
+
+
+def _same_text(a: str | None, b: str | None) -> bool:
+    return " ".join((a or "").split()) == " ".join((b or "").split())
+
+
+def card_amounts(ctx: EventContext) -> set[int]:
+    world, item_id = ctx.world, ctx.gate.item_id
+    options = world.checkout_options(item_id, ctx.excluded)
+    return checks.card_reference_amounts(world.price_stats(item_id), options, world.cap(item_id), world.state,
+                                         item_id, extra=world.card_offer_amounts())
 
 
 def _arg_problem(ctx: EventContext, name: str, args: dict, card: dict) -> str | None:
@@ -129,6 +194,8 @@ def _arg_problem(ctx: EventContext, name: str, args: dict, card: dict) -> str | 
         want = ctx.world.profile.get("family_recipient")
         if not want or args.get("recipient") != want:
             return f"받는 사람은 프로필 family_recipient({want})여야 합니다(받은 값 {args.get('recipient')!r})."
+        if not isinstance(args.get("message"), str) or not args["message"].strip():
+            return "메시지가 비었습니다."
         return None
     if name == "register_sale_end_ics":
         if args.get("item_id") != ctx.gate.item_id:
@@ -183,28 +250,70 @@ def build_ics(uid: str, now_local: datetime, day, summary: str, description: str
     return "\r\n".join(part for line in lines for part in _fold(line)) + "\r\n"
 
 
-def _render_card(card: dict, option: dict, stats: dict, mode: str, need_by: str | None = None) -> str:
-    title = "(정정)" if mode == "correction" else ""
+def _mmdd(iso: str) -> str:
+    return iso[5:10]
+
+
+def _card_name(option: dict) -> str | None:
+    step = next((st for st in option["steps"] if "카드" in st["step"] and "discount" in st), None)
+    return step["step"].split(" ")[0] if step else None
+
+
+def headline(card: dict, option: dict) -> str:
+    """카드 맨 위 한 줄 결론. 예: 「12-14 23:59 전 가나몰에서 A카드로 434,000원」."""
+    if card["decision"] != "buy_now":
+        target = card.get("suggested_target")
+        return (f"기다리기: 지금은 {card['seller']} {won(card['final_price'])}"
+                + (f" — {won(target)} 이하가 되면 다시 알립니다" if target else ""))
+    when = f"{_mmdd(card['sale_end'])} 23:59 전 " if card.get("sale_end") else "지금 "
+    pay = _card_name(option)
+    return f"{when}{card['seller']}에서 " + (f"{josa(pay, '으로')} " if pay else "") + won(card["final_price"])
+
+
+def todo_steps(card: dict, option: dict) -> list[str]:
+    """할 일 단계: 쿠폰 받기 → 카드 선택 → 결제(코드가 적용 순서에서 만든다)."""
+    out = [f"{card['seller']} 상품 페이지 열기" + (f": {option['url']}" if option.get("url") else "")]
+    for st in option["steps"]:
+        if st["step"].startswith("쿠폰"):
+            out.append(f"쿠폰 받기 — {st['step'].removeprefix('쿠폰: ')}(-{won(st['discount'])})")
+        elif "discount" in st:
+            out.append(f"결제 카드 선택 — {st['step']}(-{won(st['discount'])})")
+    out.append(f"결제 — 최종 {won(card['final_price'])}" + (f", {card['sale_end']} 23:59 전" if card.get("sale_end") else ""))
+    return out
+
+
+def render_card(card: dict, option: dict, stats: dict, mode: str, need_by: str | None = None,
+                family: dict | None = None) -> str:
+    """구매 준비 한 장. family: 가족 메시지 상태({"status": ..., "text": ...}), 없으면 카드의 초안을 미리보기로."""
+    title = {"correction": "(정정)", "consented": "(가족 동의 · 결제 안내)"}.get(mode, "")
     verdict = "지금 사기" if card["decision"] == "buy_now" else "기다리기"
     usual = stats["usual_price_90d"]
     usual_card = stats.get("usual_card_price_90d")
     low = stats["all_time_low"]
-    lines = [
-        f"# 구매 준비 한 장{title} — {stats['name']}",
-        "",
+    lines = [f"# 구매 준비 한 장{title} — {stats['name']}", "", f"**{headline(card, option)}**", ""]
+    if mode == "consented" and card["decision"] == "buy_now":
+        if card.get("consent_note"):
+            lines += [f"> {card['consent_note']}", ">"]
+        lines += ["> 가족 동의 조건 충족: 가족에게 다시 묻지 않습니다. "
+                  + (f"{card['sale_end']} 23:59 전까지 " if card.get("sale_end") else "")
+                  + f"{card['seller']}에서 {won(card['final_price'])}에 결제만 하시면 됩니다.", ""]
+    lines += [
         f"- 판단: **{verdict}**",
         f"- 권하는 판매처: {card['seller']} (받기까지 {option['delivery_days']}일, 도착 예정 {option.get('arrive_on') or '-'})",
         f"- 최종 결제 예상가: **{won(card['final_price'])}**",
+        f"- 판매처 링크(합성 주소): {option.get('url') or '-'}",
     ]
     if need_by and option.get("arrive_on"):
         late = option["arrive_on"] > need_by
         lines.append(f"- 필요한 날짜 {need_by}: " + ("**도착 예정일이 이보다 늦습니다**" if late else "맞춰 받을 수 있습니다"))
+    if card["decision"] == "buy_now":
+        lines += ["", "## 할 일"] + [f"{i}. {t}" for i, t in enumerate(todo_steps(card, option), 1)]
     lines += ["", "## 적용 순서"]
-    for i, s in enumerate(option["steps"], 1):
-        if "discount" in s:
-            lines.append(f"{i}. {s['step']}: -{won(s['discount'])} → {won(s['after'])}")
+    for i, st in enumerate(option["steps"], 1):
+        if "discount" in st:
+            lines.append(f"{i}. {st['step']}: -{won(st['discount'])} → {won(st['after'])}")
         else:
-            lines.append(f"{i}. {s['step']}: {won(s['amount'])}")
+            lines.append(f"{i}. {st['step']}: {won(st['amount'])}")
     lines += ["", "## 근거"]
     if usual_card:
         lines.append(f"- 90일 평소 결제가(일별 최저 「판매가 - 보유 카드 상시 할인」의 중앙값, 쿠폰 제외) "
@@ -228,6 +337,18 @@ def _render_card(card: dict, option: dict, stats: dict, mode: str, need_by: str 
         lines += ["", "## 지난 이력", card["history_note"]]
     if card.get("correction_note"):
         lines += ["", "## 정정", card["correction_note"]]
+    if card["decision"] == "buy_now":
+        lines += ["", "## 가족 메시지"]
+        if mode == "consented":
+            lines.append("- 보내지 않음: 가족이 이미 동의했습니다(가족에게 다시 묻지 않음).")
+        elif family:
+            lines.append(f"- 상태: {family['status']}")
+            if family.get("text"):
+                lines += ["", "> " + family["text"].replace("\n", "\n> ")]
+        elif card.get("family_message"):
+            lines += ["- 상태: 미리보기(사용자 승인 전)", "", "> " + card["family_message"].replace("\n", "\n> ")]
+        else:
+            lines.append("- 초안 없음")
     return "\n".join(lines) + "\n"
 
 
@@ -296,10 +417,14 @@ def make_tools(ctx: EventContext) -> list:
 
     @tool
     def get_rejection_history(item_id: str) -> str:
-        """가족이 이전에 구매 메시지를 거절한 기록을 읽는다: reason(사람이 쓴 사유 문장) · category_label · until(억제 끝) ·
-        suggested_target(제안 목표가) · source(model: 모델 제안 / fallback: 코드 규칙). rejection 이 있으면 history_note 를 써야 한다."""
+        """가족 답장 기록을 읽는다. rejection: 가족 거절 · 시점 대기(reason 은 가족이 쓴 문장, until 억제 끝,
+        suggested_target 제안 목표가, source model: 모델 해석 / fallback: 코드 규칙). consent: 가족 동의 · 조건부 동의
+        (agreed_price 동의한 값, condition_price 조건 금액, need_by, valid_until). pending_family: 보냈지만 답을 기다리는 메시지.
+        rejection 이나 consent 가 있으면 history_note 를 써야 한다."""
         _check_item(item_id)
-        data = {"rejection": world.state["rejections"].get(item_id)}
+        data = {"rejection": world.state["rejections"].get(item_id),
+                "consent": world.state["consents"].get(item_id),
+                "pending_family": world.state["pending_family"].get(item_id)}
         ctx.evidence["get_rejection_history"] = data
         return _dump(data)
 
@@ -310,7 +435,9 @@ def make_tools(ctx: EventContext) -> list:
         코드가 확인하고 어긋나면 오류로 돌려준다(오류 문장을 읽고 고쳐 다시 부른다):
         - 판매처는 get_checkout_options 후보, 숫자 · sale_end 는 도구 값 그대로, buy_now 면 final_price ≤ buy_cap, wait 면 그 위.
         - 상한 이하 최저가가 아닌 곳을 고르면 tradeoff_note 필수. need_by 뒤 도착하는 곳이면 tradeoff_note 에 도착 예정일.
-        - 지난 알림 · 거절 이력이 있으면 history_note 필수, 없으면 null. note 속 금액은 도구 값이나 그 차이만."""
+        - 지난 알림 · 가족 답장 이력이 있으면 history_note 필수, 없으면 null.
+        - reason · note · family_message 속 금액은 도구 값이나 그 차이만. 깨진 글자(U+FFFD) · 제어 문자는 거부.
+        맨 위 한 줄 결론 · 할 일 단계 · 판매처 링크는 코드가 적용 순서에서 만든다."""
         card = PurchaseCard(**kwargs).model_dump()
         _check_item(card["item_id"])
         options = {o["seller"]: o for o in world.checkout_options(card["item_id"], ctx.excluded)}
@@ -344,7 +471,8 @@ def make_tools(ctx: EventContext) -> list:
             problems += checks.card_judgment_problems(
                 card, options=all_options, cap=cap, need_by=world.need_by(),
                 has_history=checks.history_exists(world.state, card["item_id"]),
-                allowed=checks.card_reference_amounts(stats, all_options, cap, world.state, card["item_id"]))
+                allowed=checks.card_reference_amounts(stats, all_options, cap, world.state, card["item_id"],
+                                                      extra=world.card_offer_amounts()))
         if problems:
             raise ToolException("오류: 카드를 쓰지 않았습니다. " + " ".join(problems))
         card["steps"] = option["steps"]
@@ -353,40 +481,55 @@ def make_tools(ctx: EventContext) -> list:
         card["need_by"] = world.need_by()
         card["coupons_used"] = option["coupons_used"]
         card["mode"] = ctx.gate.mode
+        card["headline"] = headline(card, option)
+        card["todo"] = todo_steps(card, option) if card["decision"] == "buy_now" else []
+        card["url"] = option.get("url")
+        if ctx.gate.mode == "consented":
+            card["consent_note"] = ctx.gate.reasons[0] if ctx.gate.reasons else None
         ctx.card = card
+        ctx.card_view = {"option": option, "stats": stats, "need_by": world.need_by()}
         ctx.outbox.mkdir(parents=True, exist_ok=True)
         md = ctx.outbox / f"{ctx.file_stem()}-card.md"
-        md.write_text(_render_card(card, option, stats, ctx.gate.mode, world.need_by()), encoding="utf-8")
+        md.write_text(render_card(card, option, stats, ctx.gate.mode, world.need_by()), encoding="utf-8")
         js = ctx.outbox / f"{ctx.file_stem()}-card.json"
         js.write_text(_dump(card), encoding="utf-8")
         ctx.written += [str(md), str(js)]
         return f"카드를 썼습니다: {md.name}"
 
-    @tool(args_schema=FollowupProposal)
-    def propose_followup(**kwargs) -> str:
-        """가족이 send_family_message 를 거절한 뒤에만 부른다. 거절 사유 문장(도구 결과의 「with reason: ...」)을 읽고
-        언제까지 알림을 멈출지(suppress_until), 어떤 값이면 그 전에라도 다시 알릴지(retarget_price)를 제안한다.
+    @tool(args_schema=FamilyDecision)
+    def record_family_decision(**kwargs) -> str:
+        """가족 답장(family_reply) 이벤트에서만 부른다. 가족이 보낸 자유 문장을 읽고 결정을 기록한다.
 
-        예: 「40만 원 밑이면 바로 사」 → budget, retarget_price 400000. 「다음 달 보너스 들어오면」 → wait_until,
-        suppress_until 다음 달 첫날. 「지금은 필요 없어」 → not_needed, 길게 · retarget_price null.
-        코드가 범주 · 날짜 형식 · 1~90일 · 제안 목표가 범위를 확인하고, 통과한 제안이 그대로 이후 관문의 억제 정책이 된다.
-        부르지 않거나 두 번 모두 검증에 실패하면 코드의 문자열 규칙(classify_rejection)으로 대체된다."""
-        if ctx.family_rejection is None:
-            raise ToolException("오류: 이번 이벤트에서 가족이 구매 메시지를 거절하지 않았습니다. "
-                                "propose_followup 은 send_family_message 가 거절된 뒤에만 부릅니다.")
-        if ctx.card is None:
-            raise ToolException("오류: 검증을 통과한 카드가 없어 거절된 결제 예상가를 알 수 없습니다.")
-        args = FollowupProposal(**kwargs).model_dump()
+        decision: agree(그대로 사도 됨) · reject(지금은 안 삼) · conditional(조건이 맞으면 삼) · wait_until(그 시점 뒤에 다시).
+        예: 「좋아, 사」 → agree. 「40만 원 밑이면 바로 사」 → conditional, retarget_price 400000.
+        「다음 달 보너스 들어오면」 → wait_until, suppress_until 다음 달 1일. 「지금은 필요 없어」 → reject, 30일 · retarget_price null.
+        「이번 달은 안 돼」 → reject, suppress_until 다음 달 1일(그 달 말일 다음 날). 「다음 주 월급 들어오면」 → wait_until,
+        다음 주 금요일 다음 날. 「20일 전에는 받아야 해」 → need_by 19일(다른 결정과 함께).
+        코드가 결정 종류 · 날짜 형식 · 1~90일 · 제안가 범위를 확인하고, 통과한 결정이 그대로 이후 관문의 정책이 된다.
+        부르지 않거나 두 번 모두 검증에 실패하면 코드의 문자열 규칙(classify_rejection)으로 「거절」 처리된다."""
+        if not ctx.is_family_reply:
+            raise ToolException("오류: record_family_decision 은 가족 답장(family_reply) 이벤트에서만 부릅니다.")
+        args = FamilyDecision(**kwargs).model_dump()
+        sent = world.state["pending_family"].get(ctx.gate.item_id)
         stats = world.price_stats(ctx.gate.item_id)
-        problems, until = checks.followup_problems(
-            args, today=world.now.date(), rejected_price=ctx.card["final_price"], low_90d=stats["low_90d"],
+        problems, until, need_by = checks.family_decision_problems(
+            args, today=world.now.date(), sent_price=(sent or {}).get("final_price"), low_90d=stats["low_90d"],
             checks=judgment_checks())
         if problems:
-            raise ToolException("오류: 후속 조건을 받지 않았습니다. " + " ".join(problems))
-        ctx.followup = checks.followup_policy(args, until, ctx.family_rejection, ctx.card["final_price"], world.now)
-        f = ctx.followup
-        return (f"후속 조건을 기록했습니다: {f['category_label']}, {f['until']} 전까지 재알림 억제"
-                + (f", 그 전이라도 {won(f['suggested_target'])} 이하면 다시 알림" if f["suggested_target"] else "") + ".")
+            raise ToolException("오류: 가족 결정을 받지 않았습니다. " + " ".join(problems))
+        reply = ctx.event.get("text", "")
+        ctx.family_decision = checks.family_policy(
+            args, until, need_by, reply, sent, world.now, budget_like=classify_rejection(reply) == "budget")
+        f = ctx.family_decision
+        out = f"가족 결정을 기록했습니다: {f['decision_label']}"
+        if f.get("until"):
+            out += f", {f['until'][:10]} 전까지 재알림 억제"
+        if f.get("suggested_target") or f.get("condition_price"):
+            out += f", {won(f.get('suggested_target') or f.get('condition_price'))} 이하면 " + (
+                "결제 안내" if f["decision"] == "conditional" else "다시 알림")
+        if f.get("need_by"):
+            out += f", 받아야 하는 날 {f['need_by']}"
+        return out + "."
 
     def _require_card(name: str, args: dict) -> dict:
         """도구 본문의 마지막 확인(사람이 인자를 고친 경우 포함)."""
@@ -398,9 +541,9 @@ def make_tools(ctx: EventContext) -> list:
 
     @tool
     def register_sale_end_ics(item_id: str, title: str, sale_end_date: str) -> str:
-        """[사람 승인 필요] 세일 · 쿠폰 종료일을 캘린더 파일(.ics)로 등록한다. 지금 사기 카드에 sale_end 가 있고 오늘 이후일 때만.
+        """[사용자 승인 필요] 세일 · 쿠폰 종료일을 캘린더 파일(.ics)로 등록한다. 지금 사기 카드에 sale_end 가 있고 오늘 이후일 때만.
         sale_end_date 는 카드의 sale_end 그대로(YYYY-MM-DD). 실제 캘린더에는 넣지 않고 outbox 에 남긴다.
-        거절돼도 기록만 하고 후속 조건은 만들지 않는다."""
+        사용자가 거절하면 등록하지 않음으로만 기록하고 다시 부르지 않는다."""
         card = _require_card("register_sale_end_ics", {"item_id": item_id, "sale_end_date": sale_end_date})
         uid = f"{ctx.file_stem()}-sale-end@purchase-agent.local"
         desc = (f"결제 예상가 {won(card['final_price'])} · 판매처 {card['seller']} · "
@@ -414,10 +557,12 @@ def make_tools(ctx: EventContext) -> list:
 
     @tool
     def send_family_message(recipient: str, message: str) -> str:
-        """[사람 승인 필요] 가족(recipient 는 프로필 family_recipient 그대로)에게 구매 상의 메시지를 보낸다.
-        지금 사기 카드가 성공한 뒤에만 부른다. 실제로 보내지 않고 outbox 에 남긴다.
-        사람이 거절하면 결과에 「with reason: 사유」가 오고, 그때는 다시 부르지 말고 propose_followup 을 부른다."""
-        _require_card("send_family_message", {"recipient": recipient})
+        """[사용자 승인 필요] 가족(recipient 는 프로필 family_recipient 그대로)에게 구매 상의 메시지를 보낸다.
+        지금 사기 카드가 성공한 뒤, 가족이 아직 동의하지 않았을 때만 부른다. 실제로 보내지 않고 outbox 에 남긴다.
+        승인 · 거절은 사용자 본인이 한다(가족의 답이 아님). 사용자가 거절하면 「보내지 않음」으로 끝난다.
+        거절 사유가 문구 문제(말투 · 표현 등)면 문구를 고쳐 한 번만 다시 부를 수 있다(같은 문구는 코드가 막음).
+        가족의 답은 나중에 family_reply 이벤트로 들어온다."""
+        _require_card("send_family_message", {"recipient": recipient, "message": message})
         ctx.outbox.mkdir(parents=True, exist_ok=True)
         path = ctx.outbox / f"{ctx.file_stem()}-family-message.txt"
         path.write_text(f"받는 사람: {recipient}\n(실제 발송하지 않음 · 승인 기록용 파일)\n\n{message}\n",
@@ -426,7 +571,7 @@ def make_tools(ctx: EventContext) -> list:
         return f"메시지 파일을 남겼습니다: {path.name}"
 
     tools = [get_price_stats, get_coupon_observations, get_checkout_options, get_previous_alerts,
-             get_user_profile, get_rejection_history, write_purchase_card, propose_followup,
+             get_user_profile, get_rejection_history, write_purchase_card, record_family_decision,
              register_sale_end_ics, send_family_message]
     for t in tools:
         t.handle_tool_error = True

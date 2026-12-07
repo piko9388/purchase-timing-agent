@@ -10,10 +10,13 @@ API 키가 필요하고 호출 비용이 든다. 출력은 --out 폴더(기본: 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import subprocess
 import sys
 import tempfile
 import time
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,6 +25,23 @@ sys.path.insert(0, str(ROOT))
 from purchase_agent import config  # noqa: E402
 from purchase_agent.runner import replay  # noqa: E402
 from tests import scenario_check as sc  # noqa: E402
+
+
+def run_meta() -> dict:
+    """실행 요약에 남길 재현 정보: 커밋 해시(작업 트리가 바뀌었으면 +dirty) · 시스템 프롬프트 해시 · 실행 시각."""
+    from purchase_agent.agent import SYSTEM_PROMPT
+    try:
+        commit = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short=12", "HEAD"], capture_output=True,
+                                text=True, check=True).stdout.strip()
+        dirty = subprocess.run(["git", "-C", str(ROOT), "status", "--porcelain", "--untracked-files=no"],
+                               capture_output=True, text=True, check=True).stdout.strip()
+        commit += "+dirty" if dirty else ""
+    except (OSError, subprocess.CalledProcessError):
+        commit = "unknown"
+    return {"commit": commit,
+            "prompt_sha256": hashlib.sha256(SYSTEM_PROMPT.encode("utf-8")).hexdigest(),
+            "run_at": datetime.now().isoformat(timespec="seconds"),
+            "model": config.MODEL_NAME}
 
 
 def main() -> int:
@@ -70,8 +90,8 @@ def main() -> int:
         print(f"{status:4} {d.name} ({rows[-1]['seconds']}s) {detail}", flush=True)
 
     ok = sum(r["status"] == "일치" for r in rows)
-    summary = {"model": config.MODEL_NAME, "scenarios": len(rows), "scenario_match": ok,
-               "events": ev_total, "event_action_match": ev_match, "rows": rows}
+    summary = run_meta() | {"scenarios": len(rows), "scenario_match": ok,
+                            "events": ev_total, "event_action_match": ev_match, "rows": rows}
     (out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"\n시나리오 {ok}/{len(rows)} 일치 · 이벤트 최종 행동 {ev_match}/{ev_total} 일치 · 결과 {out}")
     return 0 if ok == len(rows) else 1

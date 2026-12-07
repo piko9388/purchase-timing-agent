@@ -1,25 +1,7 @@
-{
- "description": "(5) 억제 기간에는 정정 카드도 내지 않고, 억제 기록도 남음",
+{"description": "(5) 가족 거절 억제 기간에는 정정 카드도 내지 않고, 억제 기록도 남음. 3단계: 거절은 승인 관문이 아니라 가족 답장(e2)으로 들어옴. 30일은 대역 모델이 「필요 없음」을 읽은 값",
  "expected": [
-  {
-   "event_id": "e1",
-   "final_action": "승인 거절",
-   "rejected": [
-    "send_family_message"
-   ],
-   "suppress_days": 30
-  },
-  {
-   "event_id": "e2",
-   "final_action": "침묵",
-   "reason_contains": "지금은 필요 없음",
-   "suppress_days": 30
-  },
-  {
-   "event_id": "e3",
-   "final_action": "침묵",
-   "reason_contains": "지금은 필요 없음",
-   "suppress_days": 30
-  }
- ]
-}
+  {"event_id": "e1", "final_action": "행동", "approved": ["register_sale_end_ics", "send_family_message"]},
+  {"event_id": "e2", "final_action": "가족 답장", "family_decision_in": ["reject"], "suppress_days": 30},
+  {"event_id": "e3", "final_action": "침묵", "reason_contains": "지금은 필요 없음", "suppress_days": 30},
+  {"event_id": "e4", "final_action": "침묵", "reason_contains": "지금은 필요 없음", "suppress_days": 30}
+ ]}

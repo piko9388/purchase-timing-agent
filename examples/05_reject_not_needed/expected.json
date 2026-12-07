@@ -1,6 +1,7 @@
-{"description": "같은 사건을 「지금은 필요 없음」으로 거절 → 30일 억제, 목표가 제안 없음. 04 와 같은 가격에서도 계속 침묵",
+{"description": "사용자가 첫 가족 메시지를 「말투가 너무 딱딱해」로 거절(사용자 본인의 승인 관문) → 모델이 문구를 고쳐 한 번 다시 물음 → 사용자 승인으로 보냄(억제 없음). 가족이 「지금은 필요 없음」으로 답장 → 거절 · 제안가 없음 → 04 와 같은 가격(410,000원)에서도 계속 침묵",
  "expected": [
-  {"event_id": "e1", "final_action": "승인 거절", "decision": "buy_now", "rejected": ["send_family_message"], "suggested_target": null},
-  {"event_id": "e2", "final_action": "침묵", "reason_contains": "지금은 필요 없음"},
-  {"event_id": "e3", "final_action": "침묵", "reason_contains": "지금은 필요 없음"}
+  {"event_id": "e1", "final_action": "행동", "decision": "buy_now", "rejected": ["send_family_message"], "approved": ["register_sale_end_ics", "send_family_message"], "family_message": true, "no_rejection": true},
+  {"event_id": "e2", "final_action": "가족 답장", "family_decision_in": ["reject"], "rejection_until_range": ["2026-12-22", "2027-03-08"]},
+  {"event_id": "e3", "final_action": "침묵", "reason_contains": "지금은 필요 없음"},
+  {"event_id": "e4", "final_action": "침묵", "reason_contains": "지금은 필요 없음"}
  ]}

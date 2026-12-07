@@ -1,22 +1,31 @@
-"""① 규칙 관문. LLM 을 부르지 않고 침묵 · 보류 · 통과를 정한다.
+"""① 규칙 관문. LLM 을 부르지 않고 침묵 · 보류 · 통과 · 기록을 정한다.
 
 - 보류: 입력 오류(형식 · 모르는 물건 · 이전 시각 · 중복 id), 측정 불가(읽기 실패 · 0원 이하 · 소수 가격 ·
-  기준가 30% 미만 · 300% 초과 · 쿠폰 · 할인 뒤 결제 예상가 0원 이하 또는 기준가 30% 미만), 결제 후보 없음
-- 침묵: 거절 사유에 따른 억제 기간 · 가격 변화 없음 · 상한(min(목표가, 예산)) 위 · 이미 알린 선호 후보 ·
-  같은 결정의 알림 하루 한 번 · 오래된 쿠폰가 · 판단 값이 바뀌지 않은 프로필 변경
-- 통과: 새 정보가 판단을 바꿀 수 있을 때. 지난 「지금 사기」 알림의 근거가 깨졌으면 「정정」으로 통과
+  기준가 30% 미만 · 300% 초과 · 쿠폰 · 할인 뒤 결제 예상가 0원 이하 또는 기준가 30% 미만), 결제 후보 없음,
+  직전에 보낸 가족 메시지가 없는 가족 답장
+- 침묵: 구매 완료 · 가족 거절 · 시점 대기 억제 · 가족 동의 뒤 결제 대기(더 나은 값 없음) · 조건부 동의의 조건 미충족 ·
+  가격 변화 없음 · 상한(min(목표가, 예산)) 위 · 이미 알린 값보다 문턱(REALERT_MIN_DROP_*) 이상 낫지 않음 ·
+  7일 넘게 다시 확인하지 못한 쿠폰가 · 판단 값이 바뀌지 않은 프로필 변경
+- 통과: 새 정보가 판단을 바꿀 수 있을 때. 지난 「지금 사기」 알림의 근거가 깨졌으면 「정정」, 가족이 동의했거나
+  조건부 동의의 조건에 닿았으면 「가족 동의(consented)」로 통과(가족에게 다시 묻지 않음). 가족 답장은 모델이 해석
+- 기록: 구매 완료(purchased)는 모델을 부르지 않고 상태에 적는다. 구매 뒤 같은 판매처가 더 싸지면 한 줄 알림(notice)
 """
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field
 from datetime import timedelta
 
-from .config import ALERT_TTL_DAYS, HIGH_RATIO, LOW_RATIO, STALE_DAYS
-from .world import World, fmt_time, obs_key, parse_date, parse_time, won
+from .config import (ALERT_TTL_DAYS, HIGH_RATIO, LOW_RATIO, PRICE_PROTECTION_DAYS, REALERT_MIN_DROP_RATIO,
+                     REALERT_MIN_DROP_WON, STALE_DAYS)
+from .world import World, fmt_time, obs_key, parse_date, parse_time, won, won_josa
 
-EVENT_TYPES = ("price_recorded", "coupon_observed", "profile_changed")
+EVENT_TYPES = ("price_recorded", "coupon_observed", "profile_changed", "family_reply", "purchased")
+KIND_LABELS = {"price_recorded": "price", "coupon_observed": "coupon", "profile_changed": "profile",
+               "family_reply": "family", "purchased": "purchase"}
+FAMILY_REPLY_MAX_CHARS = 1000
 # 판단에 쓰는 프로필 값. 이 밖의 값(user 등)만 바뀐 profile_changed 는 침묵한다.
 DECISION_KEYS = ("preference", "budget_max", "cards", "allowed_sellers", "family_recipient", "need_by")
 PREFERENCES = ("lowest_price", "fast_delivery")
@@ -24,14 +33,14 @@ PREFERENCES = ("lowest_price", "fast_delivery")
 
 @dataclass
 class GateResult:
-    verdict: str  # pass | silent | hold
+    verdict: str  # pass | silent | hold | record(구매 기록) | notice(가격 보호 한 줄 알림)
     item_id: str | None
     reasons: list[str] = field(default_factory=list)
-    mode: str = "normal"  # normal | correction
+    mode: str = "normal"  # normal | correction | consented(가족 동의 · 조건 충족: 가족에게 다시 묻지 않음)
     alert_key: str | None = None
     excluded_coupons: set[str] = field(default_factory=set)  # 판단에서 뺀 쿠폰 관찰 건(obs_key)
     notes: dict = field(default_factory=dict)
-    kind: str = "price"  # price | coupon | profile
+    kind: str = "price"  # price | coupon | profile | family | purchase
 
     def as_dict(self, gate_mode: str) -> dict:
         return {
@@ -82,10 +91,20 @@ def validate_payload(event: dict, world: World) -> str | None:
         for k in ("cards", "allowed_sellers"):
             if k in changes and not (isinstance(changes[k], list) and all(isinstance(x, str) for x in changes[k])):
                 return f"입력 오류: {k} 는 문자열 목록"
+        if "family_recipient" in changes and not (
+                isinstance(changes["family_recipient"], str) and changes["family_recipient"].strip()):
+            return f"입력 오류: family_recipient 는 비지 않은 문자열({changes['family_recipient']!r})"
         return None
     item_id = event.get("item_id")
     if item_id not in world.items:
         return f"입력 오류: 모르는 물건 {item_id!r}"
+    if kind == "family_reply":
+        text = event.get("text")
+        if not isinstance(text, str) or not text.strip():
+            return "입력 오류: family_reply 의 text 가 비었거나 문자열이 아님"
+        if len(text) > FAMILY_REPLY_MAX_CHARS:
+            return f"입력 오류: family_reply 의 text 가 {FAMILY_REPLY_MAX_CHARS}자를 넘음"
+        return None
     if event.get("seller") not in world.sellers:
         return f"입력 오류: 모르는 판매처 {event.get('seller')!r}"
     try:
@@ -96,6 +115,12 @@ def validate_payload(event: dict, world: World) -> str | None:
     if kind == "price_recorded":
         if event.get("status") == "ok" and event.get("price") is not None:
             return _number_problem("가격", event["price"])
+        return None
+    if kind == "purchased":
+        if problem := _number_problem("구매가", event.get("price")):
+            return problem
+        if event["price"] <= 0:
+            return "입력 오류: 구매가가 0원 이하"
         return None
     # coupon_observed
     if not isinstance(event.get("coupon_id"), str) or not event["coupon_id"]:
@@ -144,6 +169,12 @@ def _apply(world: World, event: dict) -> None:
                                 "sale_end": event.get("sale_end")})
     elif kind == "profile_changed":
         world.profile.update(event["changes"])
+    elif kind == "purchased":
+        state = world.state
+        state["purchased"][event["item_id"]] = {
+            "at": event["at"], "event_id": event["id"], "seller": event["seller"], "price": event["price"]}
+        # 물건을 샀으면 답을 기다리던 가족 메시지도 닫는다
+        state["pending_family"].pop(event["item_id"], None)
 
 
 def _undo(world: World, event: dict) -> None:
@@ -198,8 +229,20 @@ def _basis_problems(world: World, item_id: str, prev: dict, options: list[dict],
     for b in prev.get("basis_coupons", []):
         obs = [c for c in world.coupons if c["item_id"] == item_id
                and (obs_key(c) == b or ("@" not in b and c["coupon_id"] == b))]
-        whys = [world.coupon_valid_reason(c, excluded) for c in obs]
-        if obs and all(whys):
+        # 같은 쿠폰을 그 뒤에 다시 관찰했으면 가장 최근 관찰로 본다(다시 확인돼 유효해졌거나, 할인이 줄었을 수 있음)
+        latest = [world.latest_coupon_obs(item_id, c["seller"], c["coupon_id"]) for c in obs]
+        latest = [c for c in latest if c is not None]
+        newer = [c for c, o in zip(latest, obs) if obs_key(c) != obs_key(o)]
+        shrunk = [(o, c) for c, o in zip(latest, obs) if obs_key(c) != obs_key(o) and c["discount"] < o["discount"]]
+        if shrunk:
+            o, c = shrunk[-1]
+            problems.append(f"근거 쿠폰 {o['coupon_id']} 할인이 {won(o['discount'])}에서 "
+                            f"{won_josa(c['discount'], '으로')} 줄어듦({c['observed_at']} 관찰)")
+            broken_coupons.append(b)
+            continue
+        check = newer or obs
+        whys = [world.coupon_valid_reason(c, excluded) for c in check]
+        if check and all(whys):
             problems.append(f"근거 쿠폰 {b} {whys[-1]}")
             broken_coupons.append(b)
     seller = prev.get("seller")
@@ -207,7 +250,7 @@ def _basis_problems(world: World, item_id: str, prev: dict, options: list[dict],
     if opt is None:
         problems.append(f"근거 판매처 {seller} 가 결제 후보에서 빠짐({dropped.get(seller, '가격 기록 없음')})")
     elif cap is not None and opt["final_price"] > cap:
-        problems.append(f"{seller} 결제 예상가가 {won(opt['final_price'])}로 지금 사기 상한 {won(cap)} 위로 오름")
+        problems.append(f"{seller} 결제 예상가가 {won_josa(opt['final_price'], '으로')} 지금 사기 상한 {won(cap)} 위로 오름")
     elif prev.get("sale_end") and opt.get("sale_end") and opt["sale_end"] < prev["sale_end"]:
         problems.append(f"{seller} 세일 · 쿠폰 종료일이 {prev['sale_end']} 에서 {opt['sale_end']} 로 앞당겨짐")
     return problems, broken_coupons
@@ -217,9 +260,70 @@ def _summary(o: dict | None) -> dict | None:
     return None if o is None else {k: o[k] for k in ("seller", "final_price", "delivery_days")}
 
 
+def realert_threshold(previous_price: int) -> int:
+    """다시 알리려면 지난 알림보다 이만큼 이상 낮아야 한다: 비율 · 원 문턱 중 작은 쪽(둘 중 하나만 넘으면 됨)."""
+    return min(math.ceil(previous_price * REALERT_MIN_DROP_RATIO), REALERT_MIN_DROP_WON)
+
+
+def _improvement(world: World, pref: dict, prev: dict) -> tuple[bool, str | None]:
+    """지난 알림보다 선호 기준으로 나은지. 제때 도착 · 배송일이 나아졌으면 바로 낫고,
+    값만 나아졌으면 문턱(realert_threshold) 이상 낮아야 낫다. (나은지, 문턱 미달 설명)."""
+    cur = world.pref_score(pref["final_price"], pref["delivery_days"])
+    old = _prev_score(world, prev)
+    if cur >= old:
+        return False, None
+    if cur[:-1] != old[:-1]:  # 값 말고 다른 기준(제때 도착 · 배송일)이 나아짐
+        return True, None
+    drop, need = old[-1] - cur[-1], realert_threshold(old[-1])
+    if drop >= need:
+        return True, None
+    return False, f"{won(drop)} 낮지만 다시 알림 문턱({won(need)}) 미달"
+
+
+def active_consent(world: World, item_id: str) -> dict | None:
+    """기한 안의 가족 동의 · 조건부 동의."""
+    c = world.state["consents"].get(item_id)
+    if not c or world.now >= parse_time(c["valid_until"]):
+        return None
+    return c
+
+
+def condition_status(world: World, consent: dict, pref: dict) -> tuple[bool, list[str]]:
+    """조건부 동의의 조건(제안가 이하 · need_by 까지 도착)에 닿았는지와 그 설명."""
+    met, parts = True, []
+    price = consent.get("condition_price")
+    if price is not None:
+        ok = pref["final_price"] <= price
+        met &= ok
+        parts.append(f"{won(price)} 이하 {'충족' if ok else '미충족'}(현재 {pref['seller']} {won(pref['final_price'])})")
+    need_by = consent.get("need_by")
+    if need_by:
+        arrive = pref.get("arrive_on") or world.arrive_on(pref["delivery_days"])
+        ok = bool(arrive and arrive <= need_by)
+        met &= ok
+        parts.append(f"{need_by} 까지 도착 {'충족' if ok else '미충족'}(도착 예정 {arrive})")
+    return met, parts
+
+
+def _purchased_result(world: World, item_id: str, bought: dict, options: list[dict], res) -> GateResult:
+    """구매 완료 뒤: 감시를 멈춘다. 구매 뒤 PRICE_PROTECTION_DAYS 안에 같은 판매처가 구매가보다 싸지면 한 줄 알림."""
+    stop = f"구매 완료({bought['at']} {bought['seller']} {won(bought['price'])}): 이 물건 감시를 멈춤"
+    same = next((o for o in options if o["seller"] == bought["seller"]), None)
+    within = world.now - parse_time(bought["at"]) <= timedelta(days=PRICE_PROTECTION_DAYS)
+    floor = min(bought["price"], bought.get("protection_noticed_price") or bought["price"])
+    if same and within and same["final_price"] < floor:
+        bought["protection_noticed_price"] = same["final_price"]
+        return res("notice", [
+            f"가격 보호 · 차액 확인: {bought['seller']} 결제 예상가가 {won_josa(same['final_price'], '으로')} 구매가 "
+            f"{won(bought['price'])}보다 {won(bought['price'] - same['final_price'])} 낮음. "
+            f"구매처의 가격 보호 · 차액 환급 정책을 확인해 보십시오"])
+    return res("silent", [stop])
+
+
 def _downstream(world: World, item_id: str, key: str, *, kind: str,
                 price_unchanged: str | None = None) -> GateResult:
-    """반영 뒤 공통 판단: 후보 없음 → 거절 억제 → 정정 → (프로필) / 변화 없음 → 상한 위 → 이미 알림 → 하루 한 번."""
+    """반영 뒤 공통 판단: 구매 완료 → 후보 없음 → 거절 억제 → 정정 → 가족 동의 → (프로필) / 변화 없음 → 상한 위 →
+    이미 알림(문턱)."""
     state = world.state
     excluded = world.stale_obs_keys()
     options, dropped = world.candidate_view(item_id, excluded)
@@ -231,26 +335,33 @@ def _downstream(world: World, item_id: str, key: str, *, kind: str,
     def res(verdict: str, reasons: list[str], **kw) -> GateResult:
         return GateResult(verdict, item_id, reasons, excluded_coupons=excluded, notes=notes, kind=kind, **kw)
 
+    bought = state["purchased"].get(item_id)
+    if bought:
+        notes["purchased"] = bought
+        return _purchased_result(world, item_id, bought, options, res)
+
     if not options:
         detail = ", ".join(f"{s}: {why}" for s, why in dropped.items()) or "가격 기록 없음"
         return res("hold", [f"측정 불가: 결제 후보 판매처가 없음({detail})"])
 
-    # 거절 사유에 따른 재알림 억제(정정 카드도 내지 않는다)
+    # 가족 거절 · 시점 대기에 따른 재알림 억제(정정 카드도 내지 않는다)
     rej = state["rejections"].get(item_id)
+    if rej:
+        notes["suppression"] = {k: rej.get(k) for k in ("decision", "until", "suggested_target", "source")}
     if rej and world.now < parse_time(rej["until"]):
         target = rej.get("suggested_target")
         if target is not None and pref["final_price"] <= target:
             notes["suppression_lifted"] = f"제안 목표가 {won(target)} 이하({won(pref['final_price'])})"
         else:
             return res("silent", [
-                f"거절 사유 「{rej['reason']}」({rej.get('category_label', '-')}, {_policy_source(rej)})로 "
+                f"가족 답장 「{rej['reason']}」({rej.get('category_label', '-')}, {_policy_source(rej)})로 "
                 f"{rej['until']} 전까지 재알림 억제"
                 + (f"(제안 목표가 {won(target)}, 현재 {won(pref['final_price'])})" if target else "")])
 
     prev = active_alert(world, item_id)
     notes["previous_alert"] = prev
 
-    # 정정: 지난 「지금 사기」 알림의 근거가 깨짐
+    # 정정: 지난 「지금 사기」 알림의 근거가 깨짐(가족 동의가 있어도 사용자에게 정정은 알린다)
     if prev and prev.get("decision") == "buy_now":
         problems, broken_coupons = _basis_problems(world, item_id, prev, options, dropped, excluded, cap)
         if problems:
@@ -261,19 +372,44 @@ def _downstream(world: World, item_id: str, key: str, *, kind: str,
                 + "; ".join(problems) + ". 다시 판단"],
                 mode="correction", alert_key=_key(item_id, "correction", world.today))
 
+    # 가족 동의 · 조건부 동의: 가족에게 다시 묻지 않고, 사용자에게만 결제 안내
+    consent = active_consent(world, item_id)
+    if consent:
+        notes["consent"] = {k: consent.get(k) for k in (
+            "decision", "agreed_price", "condition_price", "need_by", "valid_until", "last_notified_price")}
+        label = "가족 동의" if consent["decision"] == "agree" else "가족 조건부 동의"
+        within = cap is None or pref["final_price"] <= cap
+        met, parts = (True, []) if consent["decision"] == "agree" else condition_status(world, consent, pref)
+        if not (met and within):
+            why = "; ".join(parts) if parts else f"선호 후보 {pref['seller']} {won(pref['final_price'])}이 상한 {won(cap)} 위"
+            return res("silent", [f"{label} · 조건 미충족으로 결제 대기: {why}"])
+        last = consent.get("last_notified_price")
+        if last is None:
+            return res("pass", [f"{label} 조건 충족: {'; '.join(parts)}. 가족에게 다시 묻지 않고 결제 안내"],
+                       mode="consented", alert_key=_key(item_id, "consented", world.today))
+        drop, need = last - pref["final_price"], realert_threshold(last)
+        if drop >= need:
+            return res("pass", [f"{label}받은 값({won(last)})보다 {won(drop)} 낮음: 가족에게 다시 묻지 않고 사용자에게만 알림"],
+                       mode="consented", alert_key=_key(item_id, "consented", world.today))
+        return res("silent", [f"{label} · 결제 대기: 동의받은 값 {won(last)}보다 다시 알림 문턱({won(need)}) 이상 "
+                              f"낮지 않음(현재 {pref['seller']} {won(pref['final_price'])})"])
+
     if kind == "profile":
         if key in state["sent_keys"]:
             return res("silent", [f"같은 알림 열쇠 {key} 는 하루 한 번(오늘 이미 알림)"], alert_key=key)
         return res("pass", ["판단 필요"], alert_key=key)
 
     buyable = cap is None or pref["final_price"] <= cap
-    # 지난 알림이 거절되어 억제됐다가 그 억제가 끝났으면, 지난 알림 값과 비교하지 않고 다시 알린다
+    # 지난 알림이 가족 거절로 억제됐다가 그 억제가 끝났으면, 지난 알림 값과 비교하지 않고 다시 알린다
     # (「다음 주 월급 뒤에」처럼 시점을 기다린 거절은 그 시점에 같은 값이어도 다시 물어야 한다).
     resumed = bool(rej and prev and world.now >= parse_time(rej["until"]) and rej.get("at", "") >= prev.get("at", ""))
     if resumed:
-        notes["suppression_ended"] = f"거절 억제가 {rej['until']} 에 끝남"
-    improved = (resumed or prev is None or prev.get("decision") != "buy_now"
-                or world.pref_score(pref["final_price"], pref["delivery_days"]) < _prev_score(world, prev))
+        notes["suppression_ended"] = f"가족 답장 억제가 {rej['until']} 에 끝남"
+    short = None
+    if resumed or prev is None or prev.get("decision") != "buy_now":
+        improved = True
+    else:
+        improved, short = _improvement(world, pref, prev)
     if price_unchanged and not (buyable and improved):
         return res("silent", [price_unchanged])
     if not buyable:
@@ -284,12 +420,14 @@ def _downstream(world: World, item_id: str, key: str, *, kind: str,
         shown = prev.get("pref_final", prev.get("best"))
         return res("silent", [
             f"이미 알린 최저가({won(shown)}, {prev['at']})보다 선호 기준으로 낫지 않음"
-            f"(현재 {pref['seller']} {won(pref['final_price'])}, {pref['delivery_days']}일)"])
-    if prev and prev.get("key") == key:
-        return res("silent", [f"같은 알림 열쇠 {key} 는 하루 한 번(오늘 이미 같은 결정으로 알림)"], alert_key=key)
+            f"(현재 {pref['seller']} {won(pref['final_price'])}, {pref['delivery_days']}일"
+            + (f"; {short}" if short else "") + ")"])
     reason = "새 매수 신호: 판단 필요"
     if price_unchanged:
         reason = f"아직 알리지 못한 매수 신호({price_unchanged}): 판단 필요"
+    if prev and prev.get("decision") == "buy_now" and not resumed:
+        shown = prev.get("pref_final", prev.get("best"))
+        reason += f" · 지난 알림({won(shown)}, {prev['at']})보다 나아짐"
     if "suppression_lifted" in notes:
         reason += f" · 억제 해제: {notes['suppression_lifted']}"
     if resumed:
@@ -298,11 +436,31 @@ def _downstream(world: World, item_id: str, key: str, *, kind: str,
 
 
 def _policy_source(rej: dict) -> str:
-    return "모델 제안" if rej.get("source") == "model" else "코드 규칙"
+    return "모델 해석" if rej.get("source") == "model" else "코드 규칙"
 
 
 def _hold(item_id, reason: str, kind: str = "price") -> list[GateResult]:
     return [GateResult("hold", item_id if isinstance(item_id, str) else None, [reason], kind=kind)]
+
+
+def _family_reply_gate(event: dict, world: World, mode: str) -> list[GateResult]:
+    item_id = event["item_id"]
+    state = world.state
+    bought = state["purchased"].get(item_id)
+    pending = state["pending_family"].get(item_id)
+    notes = {"pending_family": pending, "purchased": bought}
+    if mode == "off":
+        return [GateResult("pass", item_id, ["관문 우회(off): 규칙 확인 없이 판단으로 넘김"], notes=notes,
+                           kind="family", excluded_coupons=world.stale_obs_keys())]
+    if bought:
+        return [GateResult("silent", item_id, [f"구매 완료({bought['at']}) 뒤의 가족 답장: 기록만 하고 판단하지 않음"],
+                           notes=notes, kind="family")]
+    if not pending:
+        return [GateResult("hold", item_id, ["보류: 이 물건으로 직전에 보낸 가족 메시지가 없어 답장을 이을 곳이 없음"],
+                           notes=notes, kind="family")]
+    return [GateResult("pass", item_id, [f"가족 답장: {pending['at']} 에 보낸 메시지({pending['seller']} "
+                                         f"{won(pending['final_price'])})에 대한 답. 해석 필요"],
+                       notes=notes, kind="family", excluded_coupons=world.stale_obs_keys())]
 
 
 def run_gate(event: dict, world: World, mode: str = "normal") -> list[GateResult]:
@@ -310,8 +468,7 @@ def run_gate(event: dict, world: World, mode: str = "normal") -> list[GateResult
     if not isinstance(event, dict):
         return _hold(None, "입력 오류: 이벤트가 JSON 객체가 아님")
     item_id = event.get("item_id")
-    kind_label = {"price_recorded": "price", "coupon_observed": "coupon", "profile_changed": "profile"}.get(
-        event.get("type"), "price")
+    kind_label = KIND_LABELS.get(event.get("type"), "price")
     if not isinstance(event.get("id"), str) or not event["id"]:
         return _hold(item_id, "입력 오류: 이벤트 id 가 없음", kind_label)
     seen = world.state.setdefault("seen_event_ids", [])
@@ -337,7 +494,8 @@ def run_gate(event: dict, world: World, mode: str = "normal") -> list[GateResult
     if kind == "profile_changed":
         changes = event["changes"]
         changed = {k: v for k, v in changes.items() if k in DECISION_KEYS and world.profile.get(k) != v}
-        targets = list(world.state["alerts"]) or list(world.items)
+        # 알림을 보낸 적이 없는 물건도 프로필이 바뀌면 다시 판단한다
+        targets = list(world.items)
         desc = ",".join(f"{k}={v}" for k, v in sorted(changed.items()))
     else:
         changed, targets, desc = {}, [item_id], ""
@@ -346,6 +504,15 @@ def run_gate(event: dict, world: World, mode: str = "normal") -> list[GateResult
         _apply(world, event)
         return [GateResult("silent", t, ["관문 결함 시험(block_all): 모든 이벤트를 막음"], kind=kind_label)
                 for t in targets]
+
+    if kind == "purchased":
+        _apply(world, event)
+        return [GateResult("record", item_id, [f"구매 기록: {event['seller']} {won(event['price'])}. "
+                                               f"이후 이 물건의 가격 · 쿠폰 이벤트는 침묵(구매 완료)"],
+                           notes={"purchased": world.state["purchased"][item_id]}, kind="purchase")]
+
+    if kind == "family_reply":
+        return _family_reply_gate(event, world, mode)
 
     if mode == "off":
         _apply(world, event)
@@ -388,8 +555,9 @@ def run_gate(event: dict, world: World, mode: str = "normal") -> list[GateResult
     added = world.coupons[-1]
     if obs_key(added) in world.stale_obs_keys():
         return [GateResult("silent", item_id, [
-            f"오래됨: {event['coupon_id']} 는 관찰 후 {world.coupon_age_days(added):.1f}일 지난 쿠폰가라 "
-            f"판단에서 제외({STALE_DAYS}일 기준)"], excluded_coupons=world.stale_obs_keys(), kind="coupon")]
+            f"{STALE_DAYS}일 넘게 다시 확인하지 못한 쿠폰가: {event['coupon_id']} 는 관찰 후 "
+            f"{world.coupon_age_days(added):.1f}일 지나 판단에서 제외"],
+            excluded_coupons=world.stale_obs_keys(), kind="coupon")]
     if bad := _insane_final(world, item_id):
         _undo(world, event)
         return _hold(item_id, bad, "coupon")
@@ -397,15 +565,15 @@ def run_gate(event: dict, world: World, mode: str = "normal") -> list[GateResult
 
 
 # ---- 거절 사유 → 재알림 억제 기간 · 목표가 제안(대체 경로) ----
-# 2단계부터 거절 사유는 모델이 propose_followup 으로 해석해 제안하고(checks.py 가 검증),
-# 아래 문자열 규칙은 모델이 부르지 않았거나 제안이 검증에 실패했을 때만 쓰는 대체 경로다.
+# 3단계부터 가족 답장은 모델이 record_family_decision 으로 해석하고(checks.py 가 검증),
+# 아래 문자열 규칙은 모델이 부르지 않았거나 해석이 검증에 실패했을 때만 쓰는 대체 경로다(늘 「거절」로 본다).
 REJECTION_CATEGORIES = {
     # 분류: (사람이 읽는 이름, 이 말이 들어 있으면, 억제 일수, 목표가 제안 방식)
     "budget": ("예산 초과", ("예산 초과", "예산초과", "예산을 초과", "예산을 넘", "예산 넘", "비싸", "가격 부담"), 14, "lower"),
     "not_needed": ("지금은 필요 없음", ("필요 없", "필요없", "안 필요", "필요하지 않"), 30, None),
 }
 DEFAULT_REJECTION = ("기타", 7, None)
-_NEG_AFTER = re.compile(r"^\s*(?:은|는|이|가|도)?\s*(?:아니|아냐|않)")
+_NEG_AFTER = re.compile(r"^\s*(?:은|는|이|가|도)?\s*(?:아니|아냐|않)|^지\s*(?:않|도\s*않)")
 _NEG_BEFORE = re.compile(r"(?:안|않|못)\s*$")
 
 
@@ -427,7 +595,10 @@ def classify_rejection(reason: str | None) -> str:
 
 
 def rejection_policy(reason: str, rejected_price: int, now) -> dict:
-    """가족 메시지(구매 의사) 거절 사유로 억제 기간과 제안 목표가를 정한다.
+    """대체 경로: 가족 답장 문장을 문자열 규칙으로 「거절」로 읽어 억제 기간과 제안 목표가를 정한다.
+
+    모델 해석이 없을 때는 동의로 읽지 않는다(동의를 거절로 잘못 읽으면 알림이 늦어질 뿐이지만,
+    거절을 동의로 잘못 읽으면 가족 동의 없이 결제 안내가 나간다).
 
     예산 초과(「너무 비싸요」 등 포함): 14일 억제, 거절된 결제 예상가의 95% 를 1만원 단위로 내린 값을 새 목표가로 제안.
               억제 중이라도 그 목표가 이하로 내려오면 다시 알린다.
@@ -441,6 +612,7 @@ def rejection_policy(reason: str, rejected_price: int, now) -> dict:
     if target is not None and target <= 0:
         target = None
     return {
+        "decision": "reject",
         "reason": reason,
         "category": category,
         "category_label": label,

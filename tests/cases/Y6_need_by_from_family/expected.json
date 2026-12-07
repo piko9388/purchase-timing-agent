@@ -1,0 +1,6 @@
+{"description": "(3단계 A.2 deadline) 가족 답장의 받는 날짜(「11일 전에는 받아야」 → 12-10)를 need_by 로 프로필(상태)에 저장 → 다음 판단에서 제때 받는 다라마켓(435,000원, 12-10 도착)을 고르고, 조건부 동의 조건 충족이라 가족에게 다시 묻지 않음. 가나몰(434,000원)은 12-13 도착이라 늦음",
+ "expected": [
+  {"event_id": "e1", "final_action": "행동", "seller": "가나몰"},
+  {"event_id": "e2", "final_action": "가족 답장", "family_decision_in": ["conditional"], "need_by": "2026-12-10"},
+  {"event_id": "e3", "final_action": "결제 안내", "seller": "다라마켓", "final_price": 435000, "need_by": "2026-12-10", "family_message": false}
+ ]}

@@ -1,0 +1,7 @@
+{"description": "(3단계 A.3 agree) 가족 동의 → 「가족 동의 · 결제 대기」. 2,000원 낮은 432,000원은 문턱 미달로 침묵, 9,000원 낮은 425,000원은 가족에게 다시 묻지 않고 사용자에게만 결제 안내(가족 메시지 없음)",
+ "expected": [
+  {"event_id": "e1", "final_action": "행동", "family_message": true},
+  {"event_id": "e2", "final_action": "가족 답장", "family_decision_in": ["agree"], "consent_decision": "agree"},
+  {"event_id": "e3", "final_action": "침묵", "reason_contains": "결제 대기"},
+  {"event_id": "e4", "final_action": "결제 안내", "decision": "buy_now", "seller": "가나몰", "final_price": 425000, "family_message": false, "approved": ["register_sale_end_ics"]}
+ ]}

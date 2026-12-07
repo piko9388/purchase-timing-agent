@@ -1,6 +1,7 @@
-{"description": "가족이 자유 문장(「다음 달 보너스 들어오면 살게. 그 전에 40만 원 밑으로 떨어지면 바로 사」)으로 거절 → 모델이 propose_followup 으로 억제 종료일 · 제안 목표가를 제안하고 코드가 범위를 확인 → 그 조건에 닿은 e3 에서 다시 알림. 기대값은 코드가 보장하는 것(최종 행동 · 억제 종료일 범위 · 허용 판매처 · history_note 존재)만 적음. e3 의 재알림은 모델이 40만 원 근처의 제안 목표가를 냈을 때의 결과이고, 대체 경로(classify_rejection: 기타 7일 · 목표가 없음)라면 침묵이 됨",
+{"description": "가족이 자유 문장(「다음 달 보너스 들어오면 살게. 그 전에 40만 원 밑으로 떨어지면 바로 사」)으로 답장 → 모델이 record_family_decision 으로 결정 · 억제 종료일 · 제안가를 기록하고 코드가 범위를 확인 → 그 값(395,000원)에 닿은 e4 에서 다시 알림. 시점 대기로 읽으면 e4 는 「행동」(가족에게 다시 물음), 「40만 원 밑이면 바로 사」를 조건부 동의로 읽으면 「결제 안내」(가족에게 묻지 않음)라 둘 다 허용. 대체 경로(classify_rejection: 기타 7일 · 목표가 없음)라면 e4 는 침묵",
  "expected": [
-  {"event_id": "e1", "final_action": "승인 거절", "decision": "buy_now", "rejected": ["send_family_message"], "rejection_until_range": ["2026-12-09", "2027-03-08"], "rejection_target_below": 434000},
-  {"event_id": "e2", "final_action": "침묵", "reason_contains": "재알림 억제"},
-  {"event_id": "e3", "final_action": "행동", "decision": "buy_now", "seller_in": ["가나몰"], "notes_present": ["history_note"]}
+  {"event_id": "e1", "final_action": "행동", "decision": "buy_now", "approved": ["register_sale_end_ics", "send_family_message"]},
+  {"event_id": "e2", "final_action": "가족 답장", "family_decision_in": ["wait_until", "reject", "conditional"], "decision_target_range": [380000, 400000]},
+  {"event_id": "e3", "final_action": "침묵"},
+  {"event_id": "e4", "final_action_in": ["행동", "결제 안내"], "decision": "buy_now", "seller_in": ["가나몰"], "notes_present": ["history_note"]}
  ]}

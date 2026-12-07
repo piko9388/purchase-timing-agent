@@ -1,0 +1,5 @@
+{"description": "(3단계 A.1) 승인 관문은 사용자 본인의 승인. 사용자가 가족 메시지를 거절하면 「보내지 않음」으로만 기록하고 구매 억제를 만들지 않음 → 이틀 뒤 더 낮은 424,000원은 알림. 2단계 코드에서는 이 거절이 7일 억제를 만들어 e2 가 침묵",
+ "expected": [
+  {"event_id": "e1", "final_action": "승인 거절", "rejected": ["send_family_message"], "approved": ["register_sale_end_ics"], "no_rejection": true, "family_message": false, "outbox_lacks": ["e1-tab-x-family-message.txt"]},
+  {"event_id": "e2", "final_action": "행동", "decision": "buy_now", "seller": "가나몰", "final_price": 424000, "no_rejection": true}
+ ]}

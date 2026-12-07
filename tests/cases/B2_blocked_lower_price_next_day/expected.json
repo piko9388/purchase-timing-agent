@@ -1,24 +1,6 @@
-{
- "description": "(1) 같은 날 더 낮은 값은 하루 한 번으로 침묵, 다음 날 같은 값이면 「가격 변화 없음」으로 영구히 놓치지 않고 알림",
+{"description": "(1 · 2026-12-07 3단계 개정) 같은 날 더 낮은 값도 다시 알림 문턱(1% 또는 3,000원) 이상 낮으면 알림(434,000 → 430,000원, 4,000원). 다음 날 같은 값은 「가격 변화 없음」이고 이미 그 값을 알렸으므로 침묵. 개정 전 기대: e2 「하루 한 번」 침묵 → e3 알림",
  "expected": [
-  {
-   "event_id": "e1",
-   "final_action": "행동",
-   "decision": "buy_now",
-   "seller": "가나몰",
-   "final_price": 434000
-  },
-  {
-   "event_id": "e2",
-   "final_action": "침묵",
-   "reason_contains": "하루 한 번"
-  },
-  {
-   "event_id": "e3",
-   "final_action": "행동",
-   "decision": "buy_now",
-   "seller": "가나몰",
-   "final_price": 430000
-  }
- ]
-}
+  {"event_id": "e1", "final_action": "행동", "decision": "buy_now", "seller": "가나몰", "final_price": 434000},
+  {"event_id": "e2", "final_action": "행동", "decision": "buy_now", "seller": "가나몰", "final_price": 430000},
+  {"event_id": "e3", "final_action": "침묵", "reason_contains": "가격 변화 없음"}
+ ]}

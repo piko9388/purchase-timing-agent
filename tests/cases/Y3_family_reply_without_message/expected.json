@@ -1,0 +1,5 @@
+{"description": "(3단계 A.2) 직전에 보낸 가족 메시지가 없으면 가족 답장은 보류(이을 곳이 없음). 빈 문장은 입력 오류 보류",
+ "expected": [
+  {"event_id": "e1", "final_action": "보류", "reason_contains": "직전에 보낸 가족 메시지가 없어"},
+  {"event_id": "e2", "final_action": "보류", "reason_contains": "text 가 비었거나"}
+ ]}

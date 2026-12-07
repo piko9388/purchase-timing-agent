@@ -31,8 +31,8 @@ EXAMPLES = config.REPO_ROOT / "examples"
 
 # ---- 결함 시나리오 재생 ----
 def test_cases_inventory():
-    actions = check_inventory(CASES, 20)
-    assert {"행동", "침묵", "보류", "승인 거절", "정정"} <= actions
+    actions = check_inventory(CASES, 30)
+    assert {"행동", "침묵", "보류", "승인 거절", "정정", "가족 답장", "결제 안내", "구매 기록", "가격 보호 알림"} <= actions
 
 
 @pytest.mark.parametrize("scenario", CASES, ids=[s.name for s in CASES])
@@ -49,6 +49,7 @@ def test_case(scenario, tmp_path):
     ("지금 필요 없어요", "not_needed", 30),
     ("예산 초과는 아니고 지금은 필요 없음", "not_needed", 30),
     ("안 비싸요, 그냥 필요 없어요", "not_needed", 30),
+    ("비싸지 않은데 지금은 필요 없어", "not_needed", 30),
     ("색이 별로예요", "other", 7),
     ("", "other", 7),
 ])
@@ -168,28 +169,70 @@ def test_approval_tool_args_checked(tmp_path, monkeypatch):
     assert "e1-tab-x-sale-end.ics" not in names and "e1-tab-x-family-message.txt" not in names
 
 
-class _Retry(OfflinePolicyModel):
-    """거절된 가족 메시지를 한 번 더 부른다."""
+class _RetrySame(OfflinePolicyModel):
+    """사용자가 거절한 가족 메시지를 같은 문구로 다시 부르고, 거절된 캘린더 등록도 다시 부른다."""
 
     def _next(self, messages):
         _task_, tail = _task(messages)
-        rejected = [m for m in tail if isinstance(m, ToolMessage) and m.name == "send_family_message"]
-        if len(rejected) == 1 and rejected[0].status == "error":
-            return AIMessage(content="", tool_calls=[{"name": "send_family_message", "id": "again", "args": {
-                "recipient": "가족(배우자)", "message": "다시 보냅니다"}}])
+        rejected = [m for m in tail if isinstance(m, ToolMessage) and m.status == "error"
+                    and m.name in ("send_family_message", "register_sale_end_ics")]
+        if len(rejected) == 2 and not any(tc["id"].startswith("again") for m in tail if isinstance(m, AIMessage)
+                                          for tc in m.tool_calls):
+            sent = next(tc for m in tail if isinstance(m, AIMessage) for tc in m.tool_calls
+                        if tc["name"] == "send_family_message")
+            ics = next(tc for m in tail if isinstance(m, AIMessage) for tc in m.tool_calls
+                       if tc["name"] == "register_sale_end_ics")
+            return AIMessage(content="", tool_calls=[
+                {"name": "send_family_message", "id": "again-msg", "args": dict(sent["args"])},
+                {"name": "register_sale_end_ics", "id": "again-ics", "args": dict(ics["args"])}])
         return super()._next(messages)
 
 
-def test_rejected_tool_refused_without_new_interrupt(tmp_path, monkeypatch):
-    _with_model(monkeypatch, _Retry)
-    res = runner.replay(EXAMPLES / "04_reject_budget", tmp_path, model_mode="offline", log=lambda s: None)
+def test_rejected_same_text_and_calendar_refused_without_new_interrupt(tmp_path, monkeypatch):
+    """(3단계 A.1) 사용자가 거절한 같은 문구 · 거절한 캘린더 등록은 다시 묻지 않고 즉시 거부한다."""
+    _with_model(monkeypatch, _RetrySame)
+    appr = tmp_path / "appr.json"
+    appr.write_text(json.dumps({"default": {"type": "reject", "message": "말투가 이상해"}}, ensure_ascii=False),
+                    encoding="utf-8")
+    res = runner.replay(EXAMPLES / "01_action", tmp_path, model_mode="offline", approvals_path=appr,
+                        log=lambda s: None)
     rec = res["records"][0]
-    sends = [a for a in rec["approvals"] if a["tool"] == "send_family_message"]
-    assert len(sends) == 1 and sends[0]["decision"] == "reject"
-    again = next(t for t in rec["tool_calls"] if t["id"] == "again")
-    assert again["status"] == "error" and "이미 거절" in again["result"]
+    assert [a["tool"] for a in rec["approvals"]].count("send_family_message") == 1
+    assert [a["tool"] for a in rec["approvals"]].count("register_sale_end_ics") == 1
+    again = {t["id"]: t for t in rec["tool_calls"] if t["id"].startswith("again")}
+    assert again["again-msg"]["status"] == "error" and "같은 문구" in again["again-msg"]["result"]
+    assert again["again-ics"]["status"] == "error" and "이미 거절" in again["again-ics"]["result"]
     assert rec["pending_interrupts"] == 0
     assert "e1-tab-x-family-message.txt" not in {p.name for p in Path(res["outbox"]).iterdir()}
+
+
+class _RewriteForever(OfflinePolicyModel):
+    """사용자가 거절할 때마다 문구를 바꿔 다시 부른다(세 번째부터는 코드가 막아야 함)."""
+
+    def _next(self, messages):
+        _task_, tail = _task(messages)
+        sends = [m for m in tail if isinstance(m, ToolMessage) and m.name == "send_family_message"]
+        if sends and sends[-1].status == "error" and len(sends) < 3:
+            return AIMessage(content="", tool_calls=[{"name": "send_family_message", "id": f"rw{len(sends)}",
+                                                      "args": {"recipient": "가족(배우자)",
+                                                               "message": f"고친 문구 {len(sends)}"}}])
+        return super()._next(messages)
+
+
+def test_message_rewrite_only_once(tmp_path, monkeypatch):
+    """(3단계 A.1) 문구를 고쳐 다시 묻는 것은 같은 이벤트에서 한 번까지. 두 번 거절된 뒤 세 번째는 묻지 않는다."""
+    _with_model(monkeypatch, _RewriteForever)
+    appr = tmp_path / "appr.json"
+    appr.write_text(json.dumps({"default": {"type": "approve"}, "events": {"e1": {"send_family_message": [
+        {"type": "reject", "message": "말투가 이상해"}, {"type": "reject", "message": "아직도 이상해"}]}}},
+        ensure_ascii=False), encoding="utf-8")
+    rec = runner.replay(EXAMPLES / "01_action", tmp_path, model_mode="offline", approvals_path=appr,
+                        log=lambda s: None)["records"][0]
+    asked = [a for a in rec["approvals"] if a["tool"] == "send_family_message"]
+    assert [a["decision"] for a in asked] == ["reject", "reject"]
+    third = next(t for t in rec["tool_calls"] if t["id"] == "rw2")
+    assert third["status"] == "error" and "두 번" in third["result"]
+    assert rec["final_action"] == "승인 거절" and rec["state_after"]["rejection"] is None
 
 
 class _Builtin(OfflinePolicyModel):
@@ -340,7 +383,7 @@ def test_exception_in_one_event_does_not_stop_replay(tmp_path, monkeypatch):
 
     monkeypatch.setattr(runner, "run_agent", flaky)
     recs = runner.replay(EXAMPLES / "02_silent", tmp_path, model_mode="offline", log=lambda s: None)["records"]
-    assert len(recs) == 4
+    assert len(recs) == 5
     assert recs[0]["final_action"] == "보류" and "시험용 예외" in recs[0]["reason"]
     # e1 알림이 나가지 않았으므로 e2(가격 그대로)는 아직 알리지 못한 매수 신호로 다시 판단
     assert recs[1]["final_action"] == "행동"

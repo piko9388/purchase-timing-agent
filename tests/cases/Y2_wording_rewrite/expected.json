@@ -1,0 +1,4 @@
+{"description": "(3단계 A.1) 사용자가 문구 문제(「말투가 너무 딱딱해」)로 가족 메시지를 거절 → 모델이 문구를 고쳐 같은 이벤트에서 한 번 다시 승인 요청 → 승인되면 보냄. 억제 없음",
+ "expected": [
+  {"event_id": "e1", "final_action": "행동", "rejected": ["send_family_message"], "approved": ["register_sale_end_ics", "send_family_message"], "no_rejection": true, "family_message": true}
+ ]}

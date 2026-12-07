@@ -1,0 +1,1 @@
+{"default": {"type": "approve"}, "events": {"e1": {"send_family_message": [{"type": "reject", "message": "말투가 너무 딱딱해"}, {"type": "approve"}]}}}

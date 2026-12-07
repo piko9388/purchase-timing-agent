@@ -1,7 +1,8 @@
-{"description": "첫 알림 뒤 같은 가격 · 이미 알린 최저가 · 같은 날 같은 알림 열쇠는 LLM 을 부르지 않고 침묵",
+{"description": "첫 알림 뒤 같은 가격 · 이미 알린 최저가는 LLM 을 부르지 않고 침묵. 같은 날이라도 다시 알림 문턱(직전 알린 값의 1% 또는 3,000원 중 작은 쪽) 이상 낮아지면 다시 알림: e4 434,000 → 430,000원(4,000원 낮음)은 알림, e5 430,000 → 428,000원(2,000원 낮음)은 침묵",
  "expected": [
   {"event_id": "e1", "final_action": "행동", "decision": "buy_now", "seller": "가나몰", "final_price": 434000},
   {"event_id": "e2", "final_action": "침묵", "reason_contains": "가격 변화 없음"},
   {"event_id": "e3", "final_action": "침묵", "reason_contains": "이미 알린 최저가"},
-  {"event_id": "e4", "final_action": "침묵", "reason_contains": "하루 한 번"}
+  {"event_id": "e4", "final_action": "행동", "decision": "buy_now", "seller": "가나몰", "final_price": 430000, "reason_contains": "나아짐"},
+  {"event_id": "e5", "final_action": "침묵", "reason_contains": "문턱"}
  ]}

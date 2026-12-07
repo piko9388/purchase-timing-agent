@@ -21,10 +21,23 @@ LOCAL_TZ = "Asia/Seoul"  # 현지 시각의 시간대(.ics DTSTAMP 를 UTC 로 �
 
 GATE_MODES = ("normal", "off", "block_all")
 
-# 모델이 제안하는 후속 조건(propose_followup)의 허용 범위
+# 모델이 해석한 가족 결정(record_family_decision)의 허용 범위
 FOLLOWUP_MIN_DAYS, FOLLOWUP_MAX_DAYS = 1, 90  # 억제 기간
 RETARGET_FLOOR_RATIO = 0.70  # 제안 목표가 하한 = 90일 판매가 최저 × 이 비율
 NOTE_MAX_CHARS = 300  # 모델이 쓰는 note 한 칸의 최대 글자 수
+REASON_MAX_CHARS = 600  # 카드 reason · 가족 메시지 한 칸의 최대 글자 수
+
+# 다시 알림 문턱: 지난 「지금 사기」 알림(같은 날 포함)보다 이만큼 낮아야 다시 알린다.
+# 둘 중 하나만 넘어도 된다(직전 알린 값의 비율 · 원 단위).
+REALERT_MIN_DROP_RATIO = 0.01
+REALERT_MIN_DROP_WON = 3000
+
+# 가족 답장(family_reply)
+CONSENT_VALID_DAYS = 30  # 동의 · 조건부 동의에 기한이 없을 때 유효 기간
+NEED_BY_MAX_DAYS = 180  # 가족이 정한 받아야 하는 날짜(need_by)는 오늘 뒤 이 날 수 안
+PRICE_PROTECTION_DAYS = 7  # 구매 뒤 이 기간 안에 더 싼 값이 오면 한 줄 알림(가격 보호 · 차액 확인)
+
+CLOCK_NOTE = "이벤트 시각(at)은 재생용 합성 시계입니다. 실행 시각(run_at)과 다릅니다."
 
 
 def load_dotenv(path: Path | None = None) -> None:

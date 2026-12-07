@@ -1,6 +1,8 @@
-{"description": "최저가 우선이면 가나몰(434,000원 · 4일). 선호를 「빨리 받기」로 바꾸면 같은 가격 자료에서 다라마켓(438,000원 · 1일)을 권함. 가족 메시지는 사람이 고친 문구로 남김",
+{"description": "최저가 우선이면 가나몰(434,000원 · 4일). 선호를 「빨리 받기」로 바꾸면 같은 가격 자료에서 다라마켓(438,000원 · 1일)을 권함. 사용자가 가족 메시지 문구를 직접 고쳐 승인(e3). 가족이 동의(e4) → 「가족 동의 · 결제 대기」. 다음 날 다라마켓이 432,000원(동의한 값보다 6,000원 낮음)이 되면 가족에게 다시 묻지 않고 사용자에게만 결제 안내(e5)",
  "expected": [
   {"event_id": "e1", "final_action": "행동", "decision": "buy_now", "seller": "가나몰", "final_price": 434000},
   {"event_id": "e2", "final_action": "침묵", "reason_contains": "이미 알린 최저가"},
-  {"event_id": "e3", "final_action": "행동", "decision": "buy_now", "seller": "다라마켓", "final_price": 438000, "approved": ["register_sale_end_ics"], "edited": ["send_family_message"]}
+  {"event_id": "e3", "final_action": "행동", "decision": "buy_now", "seller": "다라마켓", "final_price": 438000, "approved": ["register_sale_end_ics"], "edited": ["send_family_message"]},
+  {"event_id": "e4", "final_action": "가족 답장", "family_decision_in": ["agree"], "consent_decision": "agree"},
+  {"event_id": "e5", "final_action": "결제 안내", "decision": "buy_now", "seller": "다라마켓", "final_price": 432000, "family_message": false, "approved": ["register_sale_end_ics"]}
  ]}

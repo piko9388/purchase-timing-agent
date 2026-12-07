@@ -1,0 +1,5 @@
+{"description": "(3단계 C.1) 같은 판매처 · 같은 coupon_id 를 다시 관찰하면 최신 관찰을 씀. 할인이 15,000 → 10,000원으로 줄면 지난 「지금 사기」 알림의 근거가 깨진 것 → 정정(439,000원, 아직 상한 이하). 2단계 코드는 유효 관찰 중 최대 할인(15,000원)을 써서 침묵",
+ "expected": [
+  {"event_id": "e1", "final_action": "행동", "final_price": 434000},
+  {"event_id": "e2", "final_action": "정정", "decision": "buy_now", "seller": "가나몰", "final_price": 439000, "reason_contains": "줄어듦"}
+ ]}

@@ -53,6 +53,28 @@ def won(n: int | None) -> str:
     return "-" if n is None else f"{n:,}원"
 
 
+_JOSA = {"으로": ("으로", "로"), "을": ("을", "를"), "이": ("이", "가"), "은": ("은", "는"), "과": ("과", "와")}
+
+
+def josa(word: str, particle: str) -> str:
+    """받침에 맞는 조사를 붙인다: josa("434,000원", "으로") → 「434,000원으로」, josa("A카드", "으로") → 「A카드로」.
+
+    won() 은 「원」(받침 ㄴ)으로 끝나므로 「원으로 · 원을 · 원이 · 원은 · 원과」가 된다.
+    「으로」는 ㄹ 받침 뒤에서도 「로」다. 한글이 아닌 끝 글자는 받침 없음으로 본다."""
+    with_batchim, without = _JOSA[particle]
+    last = word[-1] if word else ""
+    if "가" <= last <= "힣":
+        jong = (ord(last) - 0xAC00) % 28
+        if jong == 0 or (particle == "으로" and jong == 8):
+            return word + without
+        return word + with_batchim
+    return word + without
+
+
+def won_josa(n: int | None, particle: str) -> str:
+    return josa(won(n), particle)
+
+
 def obs_key(coupon: dict) -> str:
     """쿠폰 관찰 한 건의 열쇠. 같은 쿠폰을 새로 관찰하면 다른 열쇠가 된다."""
     return f"{coupon['coupon_id']}@{coupon['observed_at']}"
@@ -122,10 +144,17 @@ class World:
         state.setdefault("alerts", {})
         state.setdefault("sent_keys", [])
         state.setdefault("rejections", {})
+        state.setdefault("consents", {})
+        state.setdefault("pending_family", {})
+        state.setdefault("purchased", {})
+        state.setdefault("profile_overrides", {})
+        profile = {k: v for k, v in _load_json(scenario, "profile.json").items() if not k.startswith("_")}
+        # 가족 답장으로 정해진 값(need_by 등)은 상태에 남아 프로필을 덮는다
+        profile.update(state["profile_overrides"])
         return cls(
             items=items,
             sellers=_load_json(scenario, "market.json")["sellers"],
-            profile={k: v for k, v in _load_json(scenario, "profile.json").items() if not k.startswith("_")},
+            profile=profile,
             prices=_load_history(scenario),
             coupons=_load_json(scenario, "coupons.json")["coupons"],
             state=copy.deepcopy(state),
@@ -256,10 +285,16 @@ class World:
     def coupon_valid_reason(self, coupon: dict, excluded: set[str]) -> str | None:
         """쓸 수 없으면 사유, 쓸 수 있으면 None."""
         if obs_key(coupon) in excluded:
-            return f"오래됨({STALE_DAYS}일 초과)"
+            return f"{STALE_DAYS}일 넘게 다시 확인하지 못함(마지막 관찰 {coupon['observed_at']})"
         if coupon.get("sale_end") and coupon["sale_end"] < self.today:
             return "세일 종료"
         return None
+
+    def latest_coupon_obs(self, item_id: str, seller: str, coupon_id: str) -> dict | None:
+        """같은 판매처 · 같은 coupon_id 의 가장 최근 관찰(이벤트 시각까지). 할인이 줄었으면 줄어든 값이 맞다."""
+        obs = [c for c in self.coupons if c["item_id"] == item_id and c["seller"] == seller
+               and c["coupon_id"] == coupon_id and parse_time(c["observed_at"]) <= self.now]
+        return max(obs, key=lambda c: c["observed_at"], default=None)
 
     def coupon_view(self, item_id: str, excluded: set[str]) -> dict:
         valid, dropped = [], []
@@ -267,6 +302,11 @@ class World:
             if c["item_id"] != item_id or parse_time(c["observed_at"]) > self.now:
                 continue
             row = dict(c, obs_key=obs_key(c), age_days=round(self.coupon_age_days(c), 1))
+            latest = self.latest_coupon_obs(item_id, c["seller"], c["coupon_id"])
+            if latest is not None and obs_key(latest) != obs_key(c):
+                dropped.append(dict(row, excluded_reason=(
+                    f"같은 쿠폰의 더 최근 관찰({latest['observed_at']}, 할인 {won(latest['discount'])})로 대체됨")))
+                continue
             why = self.coupon_valid_reason(c, excluded)
             if why:
                 dropped.append(dict(row, excluded_reason=why))
@@ -318,6 +358,7 @@ class World:
             delivery = self.sellers.get(seller, {}).get("delivery_days")
             options.append({
                 "seller": seller,
+                "url": self.product_url(seller, item_id),
                 "list_price": rec["price"],
                 "final_price": price,
                 "delivery_days": delivery,
@@ -330,6 +371,15 @@ class World:
                 "price_at": fmt_time(rec["at"]),
             })
         return options, dropped
+
+    def product_url(self, seller: str, item_id: str) -> str | None:
+        """판매처의 상품 주소(합성, market.json 의 product_url 틀에 item_id 를 넣음)."""
+        tmpl = self.sellers.get(seller, {}).get("product_url")
+        return tmpl.replace("{item_id}", item_id) if tmpl else None
+
+    def card_offer_amounts(self) -> list[int]:
+        """판매처 카드 할인 최대액(카드 문장에 적혀도 되는 금액)."""
+        return [o["max_won"] for s in self.sellers.values() for o in s.get("card_offers", [])]
 
     def arrive_on(self, delivery_days: int | None) -> str | None:
         return None if delivery_days is None else (self.now.date() + timedelta(days=delivery_days)).isoformat()

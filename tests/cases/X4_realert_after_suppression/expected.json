@@ -1,6 +1,7 @@
-{"description": "(Claude 재심사) 거절 억제(14일, 12-22 0시까지)가 끝나면 지난 알림 값과 같아도 다시 알림. 고치기 전에는 「이미 알린 최저가」로 알림 만료(14일)까지 침묵",
+{"description": "(Claude 재심사) 가족 거절 억제(14일, 12-22 0시까지)가 끝나면 지난 알림 값과 같아도 다시 알림. 고치기 전에는 「이미 알린 최저가」로 알림 만료(14일)까지 침묵. 3단계: 거절은 가족 답장(e2)",
  "expected": [
-  {"event_id": "e1", "final_action": "승인 거절", "rejected": ["send_family_message"]},
-  {"event_id": "e2", "final_action": "침묵", "reason_contains": "재알림 억제"},
-  {"event_id": "e3", "final_action": "행동", "decision": "buy_now", "seller": "가나몰", "final_price": 434000, "reason_contains": "첫 재알림"}
+  {"event_id": "e1", "final_action": "행동", "approved": ["send_family_message"]},
+  {"event_id": "e2", "final_action": "가족 답장", "family_decision_in": ["reject"]},
+  {"event_id": "e3", "final_action": "침묵", "reason_contains": "재알림 억제"},
+  {"event_id": "e4", "final_action": "행동", "decision": "buy_now", "seller": "가나몰", "final_price": 434000, "reason_contains": "첫 재알림"}
  ]}

@@ -1,6 +1,7 @@
-{"description": "가족 메시지를 「예산 초과」로 거절 → 14일 억제 + 목표가 410,000원 제안. 그 아래로 내려오면 억제 중에도 다시 알림",
+{"description": "사용자가 승인해 가족 메시지를 보냄(e1) → 가족이 「가족 예산 초과(이번 달은 41만 원 이하로)」라고 답장(e2) → 모델이 거절로 읽고 억제 종료일 · 제안가를 기록, 코드가 범위 확인 → 424,000원(e3)은 침묵, 제안가 410,000원에 닿은 e4 에서 다시 알림. 프로필 예산(450,000원)과 별개로 가족이 정한 예산이라는 장면입니다",
  "expected": [
-  {"event_id": "e1", "final_action": "승인 거절", "decision": "buy_now", "seller": "가나몰", "final_price": 434000, "rejected": ["send_family_message"], "approved": ["register_sale_end_ics"], "suggested_target": 410000},
-  {"event_id": "e2", "final_action": "침묵", "reason_contains": "예산 초과"},
-  {"event_id": "e3", "final_action": "행동", "decision": "buy_now", "final_price": 410000}
+  {"event_id": "e1", "final_action": "행동", "decision": "buy_now", "seller": "가나몰", "final_price": 434000, "approved": ["register_sale_end_ics", "send_family_message"], "family_message": true, "no_rejection": true},
+  {"event_id": "e2", "final_action": "가족 답장", "family_decision_in": ["reject", "wait_until"], "rejection_until_range": ["2026-12-22", "2027-01-02"], "rejection_target_below": 434000},
+  {"event_id": "e3", "final_action": "침묵", "reason_contains": "재알림 억제"},
+  {"event_id": "e4", "final_action": "행동", "decision": "buy_now", "seller": "가나몰", "final_price": 410000, "notes_present": ["history_note"]}
  ]}

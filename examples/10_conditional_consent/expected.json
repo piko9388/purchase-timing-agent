@@ -1,0 +1,10 @@
+{"description": "가족이 「40만 원 밑이면 바로 사」로 조건부 동의(e2) → 420,000원(e3)은 조건 미충족으로 침묵 → 399,000원(e4)에 닿으면 가족에게 다시 묻지 않고 사용자에게 결제 안내 카드(가족 메시지 없음) → 사용자가 가나몰에서 399,000원에 구매(e5) → 이후 가격 · 쿠폰 이벤트는 구매 완료로 침묵(e6 · e7)",
+ "expected": [
+  {"event_id": "e1", "final_action": "행동", "decision": "buy_now", "seller": "가나몰", "final_price": 434000, "family_message": true},
+  {"event_id": "e2", "final_action": "가족 답장", "family_decision_in": ["conditional"], "consent_decision": "conditional", "decision_target_range": [380000, 400000]},
+  {"event_id": "e3", "final_action": "침묵", "reason_contains": "조건 미충족"},
+  {"event_id": "e4", "final_action": "결제 안내", "decision": "buy_now", "seller": "가나몰", "final_price": 399000, "family_message": false},
+  {"event_id": "e5", "final_action": "구매 기록"},
+  {"event_id": "e6", "final_action": "침묵", "reason_contains": "구매 완료"},
+  {"event_id": "e7", "final_action": "침묵", "reason_contains": "구매 완료"}
+ ]}

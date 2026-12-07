@@ -1,21 +1,6 @@
-{
- "description": "(14) 「너무 비싸요」는 예산 초과로 분류 → 14일 억제 · 제안 목표가, 그 이하로 내려오면 다시 알림",
+{"description": "(14) 가족 답장 「너무 비싸요」는 값 부담 거절 → 14일 억제 · 제안 목표가 410,000원(434,000원의 95% 를 1만 원 단위로 내림), 그 이하로 내려오면 다시 알림",
  "expected": [
-  {
-   "event_id": "e1",
-   "final_action": "승인 거절",
-   "rejected": [
-    "send_family_message"
-   ],
-   "suggested_target": 410000,
-   "suppress_days": 14
-  },
-  {
-   "event_id": "e2",
-   "final_action": "행동",
-   "decision": "buy_now",
-   "seller": "가나몰",
-   "final_price": 395000
-  }
- ]
-}
+  {"event_id": "e1", "final_action": "행동", "approved": ["register_sale_end_ics", "send_family_message"]},
+  {"event_id": "e2", "final_action": "가족 답장", "family_decision_in": ["reject"], "suggested_target": 410000, "suppress_days": 14},
+  {"event_id": "e3", "final_action": "행동", "decision": "buy_now", "seller": "가나몰", "final_price": 395000}
+ ]}
