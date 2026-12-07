@@ -1,0 +1,17 @@
+{
+ "description": "(13) 문자열 가격은 그 이벤트만 보류, 재생은 계속",
+ "expected": [
+  {
+   "event_id": "e1",
+   "final_action": "보류",
+   "reason_contains": "문자열"
+  },
+  {
+   "event_id": "e2",
+   "final_action": "행동",
+   "decision": "buy_now",
+   "seller": "가나몰",
+   "final_price": 434000
+  }
+ ]
+}

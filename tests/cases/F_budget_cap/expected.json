@@ -1,0 +1,17 @@
+{
+ "description": "(8) 예산 400,000원이면 상한은 min(목표가, 예산)=400,000원: 434,000원은 침묵, 400,000원은 지금 사기",
+ "expected": [
+  {
+   "event_id": "e1",
+   "final_action": "침묵",
+   "reason_contains": "상한"
+  },
+  {
+   "event_id": "e2",
+   "final_action": "행동",
+   "decision": "buy_now",
+   "seller": "가나몰",
+   "final_price": 400000
+  }
+ ]
+}

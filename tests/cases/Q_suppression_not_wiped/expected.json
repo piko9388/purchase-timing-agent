@@ -1,0 +1,25 @@
+{
+ "description": "(5) 억제 기간에는 정정 카드도 내지 않고, 억제 기록도 남음",
+ "expected": [
+  {
+   "event_id": "e1",
+   "final_action": "승인 거절",
+   "rejected": [
+    "send_family_message"
+   ],
+   "suppress_days": 30
+  },
+  {
+   "event_id": "e2",
+   "final_action": "침묵",
+   "reason_contains": "지금은 필요 없음",
+   "suppress_days": 30
+  },
+  {
+   "event_id": "e3",
+   "final_action": "침묵",
+   "reason_contains": "지금은 필요 없음",
+   "suppress_days": 30
+  }
+ ]
+}

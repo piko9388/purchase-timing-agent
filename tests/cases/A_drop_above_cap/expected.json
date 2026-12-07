@@ -1,0 +1,10 @@
+{
+ "description": "(6) 목표가 위에서의 가격 하락은 판단을 부르지 않고 사유를 남기고 침묵",
+ "expected": [
+  {
+   "event_id": "e1",
+   "final_action": "침묵",
+   "reason_contains": "상한"
+  }
+ ]
+}

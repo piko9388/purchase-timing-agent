@@ -1,0 +1,19 @@
+{
+ "description": "(4) 알린 최저가 기록은 14일 뒤 만료 → 15일 뒤 조금 높은 값이라도 상한 이하면 다시 알림",
+ "expected": [
+  {
+   "event_id": "e1",
+   "final_action": "행동",
+   "decision": "buy_now",
+   "seller": "가나몰",
+   "final_price": 435000
+  },
+  {
+   "event_id": "e2",
+   "final_action": "행동",
+   "decision": "buy_now",
+   "seller": "가나몰",
+   "final_price": 437000
+  }
+ ]
+}

@@ -1,0 +1,13 @@
+{
+ "default": {
+  "type": "approve"
+ },
+ "events": {
+  "e1": {
+   "register_sale_end_ics": {
+    "type": "reject",
+    "message": "날짜 안 맞음"
+   }
+  }
+ }
+}

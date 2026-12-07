@@ -1,0 +1,13 @@
+{
+ "default": {
+  "type": "approve"
+ },
+ "events": {
+  "e1": {
+   "send_family_message": {
+    "type": "reject",
+    "message": "너무 비싸요"
+   }
+  }
+ }
+}

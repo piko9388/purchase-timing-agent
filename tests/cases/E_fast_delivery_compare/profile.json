@@ -1,0 +1,15 @@
+{
+ "user": "가상 사용자",
+ "preference": "fast_delivery",
+ "budget_max": 450000,
+ "cards": [
+  "A카드",
+  "B카드"
+ ],
+ "allowed_sellers": [
+  "가나몰",
+  "다라마켓",
+  "바사스토어"
+ ],
+ "family_recipient": "가족(배우자)"
+}

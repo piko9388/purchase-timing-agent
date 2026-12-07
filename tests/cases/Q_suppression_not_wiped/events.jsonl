@@ -1,0 +1,3 @@
+{"id": "e1", "at": "2026-12-08T09:00", "type": "coupon_observed", "item_id": "tab-x", "coupon_id": "obs-1", "seller": "가나몰", "discount": 15000, "label": "가나몰 앱 쿠폰", "observed_at": "2026-12-08T08:40", "sale_end": "2026-12-14"}
+{"id": "e2", "at": "2026-12-16T09:00", "type": "price_recorded", "item_id": "tab-x", "seller": "바사스토어", "price": 489000, "status": "ok"}
+{"id": "e3", "at": "2026-12-17T09:00", "type": "price_recorded", "item_id": "tab-x", "seller": "가나몰", "price": 455000, "status": "ok"}

@@ -1,0 +1,17 @@
+{
+ "description": "(9) 소수 가격은 측정 불가 보류",
+ "expected": [
+  {
+   "event_id": "e1",
+   "final_action": "보류",
+   "reason_contains": "소수"
+  },
+  {
+   "event_id": "e2",
+   "final_action": "행동",
+   "decision": "buy_now",
+   "seller": "가나몰",
+   "final_price": 434000
+  }
+ ]
+}

@@ -1,0 +1,25 @@
+{
+ "description": "(11) 근거 쿠폰의 세일이 끝나면 가격이 그대로여도 정정 카드",
+ "expected": [
+  {
+   "event_id": "e1",
+   "final_action": "행동",
+   "decision": "buy_now",
+   "seller": "가나몰",
+   "final_price": 434000
+  },
+  {
+   "event_id": "e2",
+   "final_action": "정정",
+   "decision": "wait",
+   "seller": "가나몰",
+   "final_price": 449000,
+   "reason_contains": "세일 종료"
+  },
+  {
+   "event_id": "e3",
+   "final_action": "침묵",
+   "reason_contains": "상한"
+  }
+ ]
+}

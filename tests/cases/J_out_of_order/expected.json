@@ -1,0 +1,15 @@
+{
+ "description": "(10) 현재 시계보다 이른 이벤트는 시계를 되돌리지 않고 보류",
+ "expected": [
+  {
+   "event_id": "e1",
+   "final_action": "침묵",
+   "reason_contains": "상한"
+  },
+  {
+   "event_id": "e2",
+   "final_action": "보류",
+   "reason_contains": "이전 시각"
+  }
+ ]
+}

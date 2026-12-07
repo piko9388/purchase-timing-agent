@@ -3,8 +3,8 @@
 LangChain 채팅 모델 인터페이스(BaseChatModel)를 따르고, 대화 기록을 보고 다음 도구 호출을
 정해진 규칙으로 만든다. 실제 LLM 의 판단을 흉내 내는 것이 목적이 아니라, Deep Agents 의
 도구 호출 · 승인 중단 · 재개 경로를 키 없이 재현 가능하게 시험하려는 것이다.
-판단 규칙: 선호가 lowest_price 면 결제 예상가 최저, fast_delivery 면 목표가 이하 후보 중 배송이 가장 빠른 곳.
-지금 사기는 고른 판매처의 결제 예상가가 목표가 이하일 때.
+판단 규칙: 선호가 lowest_price 면 결제 예상가 최저, fast_delivery 면 상한(buy_cap = min(목표가, 예산)) 이하
+후보 중 배송이 가장 빠른 곳. 지금 사기는 고른 판매처의 결제 예상가가 상한 이하일 때.
 """
 
 from __future__ import annotations
@@ -37,13 +37,14 @@ def judge(task: dict, reads: dict[str, Any]) -> dict:
     """읽기 도구 결과로 카드 인자를 만든다."""
     profile = reads["get_user_profile"]
     stats = reads["get_price_stats"]
-    options = reads["get_checkout_options"]
-    target = stats.get("target_price")
+    checkout = reads["get_checkout_options"]
+    options = checkout["options"]
+    target = checkout.get("buy_cap")
     pref = profile.get("preference", "lowest_price")
     if pref == "fast_delivery":
         within = [o for o in options if target is None or o["final_price"] <= target]
         chosen = min(within or options, key=lambda o: (o["delivery_days"], o["final_price"]))
-        why = (f"선호가 「빨리 받기」여서 목표가 이하 후보 중 가장 빨리 받는 곳을 골랐습니다: "
+        why = (f"선호가 「빨리 받기」여서 상한 이하 후보 중 가장 빨리 받는 곳을 골랐습니다: "
                f"{chosen['seller']}, {chosen['delivery_days']}일, {_won(chosen['final_price'])}.")
     else:
         chosen = min(options, key=lambda o: (o["final_price"], o["delivery_days"]))
@@ -52,10 +53,14 @@ def judge(task: dict, reads: dict[str, Any]) -> dict:
     final = chosen["final_price"]
     buy = target is None or final <= target
     usual = stats["usual_price_90d"]
+    usual_card = stats.get("usual_card_price_90d")
     if buy:
-        why += f" 목표가 {_won(target)} 이하이고 90일 평소가 {_won(usual)}보다 {_won(usual - final)} 낮아 지금 사기를 권합니다."
+        why += f" 지금 사기 상한(min(목표가, 예산)) {_won(target)} 이하"
+        if usual_card:
+            why += f"이고 90일 평소 결제가 {_won(usual_card)}보다 {_won(usual_card - final)} 낮아"
+        why += " 지금 사기를 권합니다."
     else:
-        why += f" 목표가 {_won(target)}보다 {_won(final - target)} 높아 기다리기를 권합니다."
+        why += f" 지금 사기 상한(min(목표가, 예산)) {_won(target)}보다 {_won(final - target)} 높아 기다리기를 권합니다."
     card = {
         "item_id": task["item_id"],
         "decision": "buy_now" if buy else "wait",
@@ -70,10 +75,11 @@ def judge(task: dict, reads: dict[str, Any]) -> dict:
     }
     if task.get("mode") == "correction":
         prev = task.get("previous_alert") or {}
-        stale = ", ".join(task.get("stale_basis") or [])
+        problems = "; ".join(task.get("basis_problems") or [])
+        shown = prev.get("final_price", prev.get("best"))
         card["correction_note"] = (
-            f"지난 알림({prev.get('at')})의 {_won(prev.get('best'))}은 쿠폰 관찰 {stale} 를 반영한 값이었습니다. "
-            f"이 관찰이 7일을 넘겨 오래됨으로 빼고 다시 계산하면 {chosen['seller']} {_won(final)}입니다."
+            f"지난 알림({prev.get('at')}, {prev.get('seller')} {_won(shown)})의 근거가 깨졌습니다: {problems}. "
+            f"지금 자료로 다시 계산하면 {chosen['seller']} {_won(final)}입니다."
         )
     return card
 
@@ -118,8 +124,9 @@ class OfflinePolicyModel(BaseChatModel):
         asked = {tc["name"] for tc in calls_made}
         if card["decision"] == "buy_now" and not asked & {"register_sale_end_ics", "send_family_message"}:
             name = reads["get_price_stats"]["name"]
+            today = str((task.get("event") or {}).get("at", ""))[:10]
             calls = []
-            if card.get("sale_end"):
+            if card.get("sale_end") and card["sale_end"] >= today:
                 calls.append({"name": "register_sale_end_ics", "id": f"call-{n}", "args": {
                     "item_id": item, "title": f"{name} 세일 종료({card['seller']})",
                     "sale_end_date": card["sale_end"]}})

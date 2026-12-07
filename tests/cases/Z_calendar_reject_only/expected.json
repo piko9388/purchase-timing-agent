@@ -1,0 +1,29 @@
+{
+ "description": "(14) 캘린더 등록 거절은 기록만 하고 재알림 억제를 만들지 않음",
+ "expected": [
+  {
+   "event_id": "e1",
+   "final_action": "행동",
+   "rejected": [
+    "register_sale_end_ics"
+   ],
+   "approved": [
+    "send_family_message"
+   ],
+   "no_rejection": true,
+   "outbox_lacks": [
+    "e1-tab-x-sale-end.ics"
+   ],
+   "decision": "buy_now",
+   "seller": "가나몰",
+   "final_price": 434000
+  },
+  {
+   "event_id": "e2",
+   "final_action": "행동",
+   "decision": "buy_now",
+   "seller": "가나몰",
+   "final_price": 424000
+  }
+ ]
+}

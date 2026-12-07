@@ -1,0 +1,24 @@
+{
+ "description": "(1) 같은 날 더 낮은 값은 하루 한 번으로 침묵, 다음 날 같은 값이면 「가격 변화 없음」으로 영구히 놓치지 않고 알림",
+ "expected": [
+  {
+   "event_id": "e1",
+   "final_action": "행동",
+   "decision": "buy_now",
+   "seller": "가나몰",
+   "final_price": 434000
+  },
+  {
+   "event_id": "e2",
+   "final_action": "침묵",
+   "reason_contains": "하루 한 번"
+  },
+  {
+   "event_id": "e3",
+   "final_action": "행동",
+   "decision": "buy_now",
+   "seller": "가나몰",
+   "final_price": 430000
+  }
+ ]
+}

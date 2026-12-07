@@ -1,0 +1,19 @@
+{
+ "description": "(3) 빨리 받기 선호면 이미 알린 값 비교도 선호 후보(상한 이하 중 가장 빠른 곳) 기준",
+ "expected": [
+  {
+   "event_id": "e1",
+   "final_action": "행동",
+   "decision": "buy_now",
+   "seller": "가나몰",
+   "final_price": 434000
+  },
+  {
+   "event_id": "e2",
+   "final_action": "행동",
+   "decision": "buy_now",
+   "seller": "다라마켓",
+   "final_price": 438000
+  }
+ ]
+}

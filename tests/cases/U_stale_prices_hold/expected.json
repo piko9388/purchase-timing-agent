@@ -1,0 +1,22 @@
+{
+ "description": "(12) 판매가 관찰이 7일보다 오래된 판매처는 후보에서 빠지고, 모두 빠지면 보류",
+ "expected": [
+  {
+   "event_id": "e1",
+   "final_action": "행동",
+   "decision": "buy_now",
+   "seller": "가나몰",
+   "final_price": 434000
+  },
+  {
+   "event_id": "e2",
+   "final_action": "보류",
+   "reason_contains": "읽기 실패"
+  },
+  {
+   "event_id": "e3",
+   "final_action": "보류",
+   "reason_contains": "7일"
+  }
+ ]
+}

@@ -1,0 +1,10 @@
+{
+ "description": "(13) 관찰 시각이 이벤트 시각보다 늦은 쿠폰은 보류",
+ "expected": [
+  {
+   "event_id": "e1",
+   "final_action": "보류",
+   "reason_contains": "관찰 시각"
+  }
+ ]
+}

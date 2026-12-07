@@ -13,7 +13,11 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 # 규칙 · 시험에서 쓰는 수치
 LOW_RATIO, HIGH_RATIO = 0.30, 3.0  # 기준가 대비 이 범위를 벗어나면 측정 불가
 STALE_DAYS = 7  # 이보다 오래된 쿠폰가 관찰은 「오래됨」
+PRICE_STALE_DAYS = 7  # 판매가 관찰이 이보다 오래된 판매처는 결제 후보에서 뺀다
+ALERT_TTL_DAYS = 14  # 「이미 알린 최저가」 기록은 이 기간이 지나면 만료
 USUAL_WINDOW_DAYS = 90
+TIME_FORMAT = "YYYY-MM-DDTHH:MM"  # 이벤트 시각 · 관찰 시각의 유일한 형식(현지 시각, 시간대 표기 없음)
+LOCAL_TZ = "Asia/Seoul"  # 현지 시각의 시간대(.ics DTSTAMP 를 UTC 로 바꿀 때만 쓴다)
 
 GATE_MODES = ("normal", "off", "block_all")
 
@@ -52,9 +56,12 @@ def out_dir(cli_value: str | None = None) -> Path:
     return Path(value).resolve() if value else REPO_ROOT
 
 
-def gate_mode(cli_value: str | None = None) -> str:
-    """normal: 정상 관문. off: 관문 우회(결함본 시험). block_all: 전부 막음(과잉 차단 결함본 시험)."""
-    mode = cli_value or os.environ.get("PTA_GATE_MODE", "normal")
+def gate_mode() -> str:
+    """normal: 정상 관문. off: 관문 우회(결함본 시험). block_all: 전부 막음(과잉 차단 결함본 시험).
+
+    시험 전용이라 명령줄 옵션은 없고 환경 변수 PTA_GATE_MODE 로만 바꾼다.
+    """
+    mode = os.environ.get("PTA_GATE_MODE", "normal")
     if mode not in GATE_MODES:
         raise ValueError(f"관문 모드는 {GATE_MODES} 중 하나여야 합니다: {mode}")
     return mode

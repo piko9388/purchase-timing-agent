@@ -1,0 +1,17 @@
+{
+ "description": "(13) 시간대가 붙은 시각은 보류(시각 형식은 YYYY-MM-DDTHH:MM 하나)",
+ "expected": [
+  {
+   "event_id": "e1",
+   "final_action": "보류",
+   "reason_contains": "시간대"
+  },
+  {
+   "event_id": "e2",
+   "final_action": "행동",
+   "decision": "buy_now",
+   "seller": "가나몰",
+   "final_price": 434000
+  }
+ ]
+}

@@ -1,6 +1,6 @@
 """모델에 제시되는 도구가 이 에이전트의 도구 아홉 개뿐인지 확인한다.
 
-Deep Agents 는 파일 · execute · task 같은 기본 도구를 늘 붙인다. OwnToolsOnly 미들웨어가 그것을
+Deep Agents 는 파일 · execute · task 같은 기본 도구를 늘 붙인다. ToolGuard 미들웨어가 그것을
 거르는지 보고, 거르지 않는 결함본에서는 이 검사가 실제로 기본 도구를 잡아내는지도 함께 본다.
 """
 

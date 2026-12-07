@@ -1,0 +1,3 @@
+{"id": "e1", "at": "2026-12-08T09:00", "type": "coupon_observed", "item_id": "tab-x", "coupon_id": "obs-1", "seller": "가나몰", "discount": 15000, "label": "가나몰 앱 쿠폰", "observed_at": "2026-12-08T08:40", "sale_end": "2026-12-14"}
+{"id": "e2", "at": "2026-12-08T10:00", "type": "profile_changed", "changes": {"user": "가상 사용자2"}}
+{"id": "e3", "at": "2026-12-08T11:00", "type": "profile_changed", "changes": {"preference": "lowest_price"}}

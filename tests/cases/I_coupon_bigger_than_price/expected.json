@@ -1,0 +1,17 @@
+{
+ "description": "(9) 쿠폰 뒤 결제 예상가가 0원 이하면 측정 불가 보류, 그 쿠폰은 반영하지 않음",
+ "expected": [
+  {
+   "event_id": "e1",
+   "final_action": "보류",
+   "reason_contains": "측정 불가"
+  },
+  {
+   "event_id": "e2",
+   "final_action": "행동",
+   "decision": "buy_now",
+   "seller": "가나몰",
+   "final_price": 434000
+  }
+ ]
+}

@@ -1,0 +1,22 @@
+{
+ "description": "(7) 판단에 쓰지 않는 값 · 같은 값으로의 프로필 변경은 침묵",
+ "expected": [
+  {
+   "event_id": "e1",
+   "final_action": "행동",
+   "decision": "buy_now",
+   "seller": "가나몰",
+   "final_price": 434000
+  },
+  {
+   "event_id": "e2",
+   "final_action": "침묵",
+   "reason_contains": "판단에 쓰는 값"
+  },
+  {
+   "event_id": "e3",
+   "final_action": "침묵",
+   "reason_contains": "판단에 쓰는 값"
+  }
+ ]
+}

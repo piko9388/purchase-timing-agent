@@ -1,0 +1,26 @@
+{
+ "description": "(1) 같은 날 지금 사기 → 근거 깨짐 정정(기다리기) → 다시 상한 이하면 지금 사기가 나가야 함",
+ "expected": [
+  {
+   "event_id": "e1",
+   "final_action": "행동",
+   "decision": "buy_now",
+   "seller": "가나몰",
+   "final_price": 434000
+  },
+  {
+   "event_id": "e2",
+   "final_action": "정정",
+   "decision": "wait",
+   "seller": "다라마켓",
+   "final_price": 445000
+  },
+  {
+   "event_id": "e3",
+   "final_action": "행동",
+   "decision": "buy_now",
+   "seller": "가나몰",
+   "final_price": 420000
+  }
+ ]
+}

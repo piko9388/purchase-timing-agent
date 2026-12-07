@@ -1,0 +1,12 @@
+{
+ "description": "(2) 같은 coupon_id 를 새로 관찰하면 유효(오래됨은 관찰 건 기준)",
+ "expected": [
+  {
+   "event_id": "e1",
+   "final_action": "행동",
+   "decision": "buy_now",
+   "seller": "가나몰",
+   "final_price": 434000
+  }
+ ]
+}
