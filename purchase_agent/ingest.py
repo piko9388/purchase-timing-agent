@@ -271,8 +271,15 @@ def ingest(scenario: Path, text: str, *, at: str | None = None, model_mode: str 
             for ev in result["events"]:
                 f.write(json.dumps(ev, ensure_ascii=False) + "\n")
     new_ids = {ev["id"] for ev in result["events"]}
+    # 실행 기록의 그 이벤트 줄에 추출 과정을 붙인다: 원문 → 모델이 뽑은 칸 → 코드 검증 → 만든 이벤트
+    trail = {"source_text": text, "at": fmt_time(when), "model": result["model"],
+             "extracted": result["attempts"][-1]["args"] if result["attempts"] else None,
+             "attempts": result["attempts"], "validation": "통과(원문 대조)",
+             "events_made": [{k: ev[k] for k in ("id", "type", "item_id", "seller", "price", "discount", "sale_end",
+                                                   "status") if k in ev} for ev in result["events"]]}
     res = replay(scenario, out, model_mode=model_mode, events=prior + result["events"],
-                 run_label=f"ingest-{scenario.name}", log=lambda s: None)
+                 run_label=f"ingest-{scenario.name}", log=lambda s: None,
+                 ingest_info={i: trail for i in new_ids})
     records = [r for r in res["records"] if isinstance(r.get("event"), dict) and r["event"].get("id") in new_ids]
     for r in records:
         log(f"[{r['event']['id']} {r['event']['at']} {r['event']['type']}] {r['final_action']} — "

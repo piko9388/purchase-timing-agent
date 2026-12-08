@@ -1,0 +1,7 @@
+{"id":"e1","at":"2026-12-08T09:00","type":"coupon_observed","item_id":"tab-x","coupon_id":"obs-1","seller":"가나몰","discount":15000,"label":"가나몰 앱 쿠폰","observed_at":"2026-12-08T08:40","sale_end":"2026-12-14"}
+{"id":"e2","at":"2026-12-08T20:00","type":"family_reply","item_id":"tab-x","text":"40만 원 밑이면 바로 사"}
+{"id":"e3","at":"2026-12-09T10:00","type":"user_cancelled","item_id":"tab-x","text":"취소할게. 이번엔 안 사기로 했어"}
+{"id":"e4","at":"2026-12-11T09:00","type":"price_recorded","item_id":"tab-x","seller":"가나몰","price":434000,"status":"ok"}
+{"id":"e5","at":"2026-12-14T08:00","type":"tick"}
+{"id":"e6","at":"2026-12-14T09:00","type":"family_reply","item_id":"tab-x","text":"지금 사도 돼"}
+{"id":"e7","at":"2026-12-14T10:00","type":"user_cancelled","item_id":"tab-x","text":"취소"}

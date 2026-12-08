@@ -9,6 +9,8 @@
 - 통과: 새 정보가 판단을 바꿀 수 있을 때. 지난 「지금 사기」 알림의 근거가 깨졌으면 「정정」, 가족이 동의했거나
   조건부 동의의 조건에 닿았으면 「가족 동의(consented)」로 통과(가족에게 다시 묻지 않음). 가족 답장은 모델이 해석
 - 기록: 구매 완료(purchased)는 모델을 부르지 않고 상태에 적는다. 구매 뒤 같은 판매처가 더 싸지면 한 줄 알림(notice)
+- 취소(user_cancelled): 사용자가 승인 · 가족 동의 뒤 결제 전에 그 물건을 그만두면 모델을 부르지 않고 상태에 적는다(cancel).
+  이후 그 물건의 가격 · 쿠폰 · 프로필 · 가족 답장 · 예약 시각은 침묵(결제 안내 · 리마인더 없음)
 - 예약 시각(tick): 「지금 사기」 알림 · 결제 안내가 나갔는데 구매 기록이 없고 세일 · 쿠폰 마감이 24시간 안이면
   「마감 임박 · 미결제」 리마인더(remind, 모델 호출 없음). 같은 리마인더는 한 번만. 그 밖은 침묵(사유)
 - 품절(price_recorded status sold_out): 그 판매처를 결제 후보에서 빼고(사유 표시) 남은 후보로 다시 본다
@@ -25,9 +27,10 @@ from .config import (ALERT_TTL_DAYS, HIGH_RATIO, LOW_RATIO, PRICE_PROTECTION_DAY
                      REALERT_MIN_DROP_WON, REMINDER_WINDOW_HOURS, STALE_DAYS)
 from .world import World, fmt_time, obs_key, parse_date, parse_time, won, won_josa
 
-EVENT_TYPES = ("price_recorded", "coupon_observed", "profile_changed", "family_reply", "purchased", "tick")
+EVENT_TYPES = ("price_recorded", "coupon_observed", "profile_changed", "family_reply", "purchased", "tick",
+               "user_cancelled")
 KIND_LABELS = {"price_recorded": "price", "coupon_observed": "coupon", "profile_changed": "profile",
-               "family_reply": "family", "purchased": "purchase", "tick": "tick"}
+               "family_reply": "family", "purchased": "purchase", "tick": "tick", "user_cancelled": "cancel"}
 FAMILY_REPLY_MAX_CHARS = 1000
 # 판단에 쓰는 프로필 값. 이 밖의 값(user 등)만 바뀐 profile_changed 는 침묵한다.
 DECISION_KEYS = ("preference", "budget_max", "item_budgets", "cards", "allowed_sellers", "family_recipient", "need_by")
@@ -37,14 +40,14 @@ PREFERENCES = ("lowest_price", "fast_delivery")
 
 @dataclass
 class GateResult:
-    verdict: str  # pass | silent | hold | record(구매 기록) | notice(가격 보호 한 줄 알림) | remind(마감 리마인더)
+    verdict: str  # pass | silent | hold | record(구매 기록) | notice(가격 보호 한 줄 알림) | remind(마감 리마인더) | cancel(취소 기록)
     item_id: str | None
     reasons: list[str] = field(default_factory=list)
     mode: str = "normal"  # normal | correction | consented(가족 동의 · 조건 충족: 가족에게 다시 묻지 않음)
     alert_key: str | None = None
     excluded_coupons: set[str] = field(default_factory=set)  # 판단에서 뺀 쿠폰 관찰 건(obs_key)
     notes: dict = field(default_factory=dict)
-    kind: str = "price"  # price | coupon | profile | family | purchase | tick
+    kind: str = "price"  # price | coupon | profile | family | purchase | tick | cancel
 
     def as_dict(self, gate_mode: str) -> dict:
         return {
@@ -113,6 +116,11 @@ def validate_payload(event: dict, world: World) -> str | None:
     item_id = event.get("item_id")
     if item_id not in world.items:
         return f"입력 오류: 모르는 물건 {item_id!r}"
+    if kind == "user_cancelled":
+        text = event.get("text")
+        if text is not None and (not isinstance(text, str) or len(text) > FAMILY_REPLY_MAX_CHARS):
+            return f"입력 오류: user_cancelled 의 text 는 {FAMILY_REPLY_MAX_CHARS}자 이하 문자열"
+        return None
     if kind == "family_reply":
         text = event.get("text")
         if not isinstance(text, str) or not text.strip():
@@ -198,6 +206,15 @@ def _apply(world: World, event: dict) -> None:
             "at": event["at"], "event_id": event["id"], "seller": event["seller"], "price": event["price"]}
         # 물건을 샀으면 답을 기다리던 가족 메시지도 닫는다
         state["pending_family"].pop(event["item_id"], None)
+    elif kind == "user_cancelled":
+        state = world.state
+        item_id = event["item_id"]
+        # 취소 전 상태를 함께 적는다(무엇을 멈췄는지 · 누구에게 알려야 하는지). 가족 동의 · 답을 기다리는 메시지는 닫는다.
+        state["cancelled"][item_id] = {
+            "at": event["at"], "event_id": event["id"], "text": event.get("text"),
+            "stopped": {"alert": active_alert(world, item_id), "consent": state["consents"].pop(item_id, None),
+                        "pending_family": state["pending_family"].pop(item_id, None),
+                        "calendar": state["calendars"].get(item_id)}}
 
 
 def _undo(world: World, event: dict) -> None:
@@ -335,6 +352,11 @@ def condition_status(world: World, consent: dict, pref: dict) -> tuple[bool, lis
     return met, parts
 
 
+def cancelled_reason(cancel: dict) -> str:
+    said = f" 「{cancel['text']}」" if cancel.get("text") else ""
+    return f"사용자 취소({cancel['at']}{said}): 이 물건 감시를 멈춤"
+
+
 def _purchased_result(world: World, item_id: str, bought: dict, options: list[dict], res) -> GateResult:
     """구매 완료 뒤: 감시를 멈춘다. 구매 뒤 PRICE_PROTECTION_DAYS 안에 같은 판매처가 구매가보다 싸지면 한 줄 알림."""
     stop = f"구매 완료({bought['at']} {bought['seller']} {won(bought['price'])}): 이 물건 감시를 멈춤"
@@ -369,6 +391,11 @@ def _downstream(world: World, item_id: str, key: str, *, kind: str,
     if bought:
         notes["purchased"] = bought
         return _purchased_result(world, item_id, bought, options, res)
+
+    cancel = state["cancelled"].get(item_id)
+    if cancel:
+        notes["cancelled"] = cancel
+        return res("silent", [cancelled_reason(cancel) + ". 결제 안내 · 가족 메시지 없음"])
 
     if not options:
         detail = ", ".join(f"{s}: {why}" for s, why in dropped.items()) or "가격 기록 없음"
@@ -505,6 +532,10 @@ def _tick_one(world: World, item_id: str, mode: str) -> GateResult:
     if bought:
         notes["purchased"] = bought
         return res("silent", f"구매 완료({bought['at']} {bought['seller']} {won(bought['price'])}): 리마인더 없음")
+    cancel = state["cancelled"].get(item_id)
+    if cancel:
+        notes["cancelled"] = cancel
+        return res("silent", cancelled_reason(cancel) + ". 마감 리마인더 없음")
     if not alert or alert.get("decision") != "buy_now":
         return res("silent", "예약 확인: 나간 「지금 사기」 알림 · 결제 안내가 없어 리마인더 없음")
     rej = state["rejections"].get(item_id)
@@ -558,6 +589,10 @@ def _family_reply_gate(event: dict, world: World, mode: str) -> list[GateResult]
                            kind="family", excluded_coupons=world.stale_obs_keys())]
     if bought:
         return [GateResult("silent", item_id, [f"구매 완료({bought['at']}) 뒤의 가족 답장: 기록만 하고 판단하지 않음"],
+                           notes=notes, kind="family")]
+    if cancel := state["cancelled"].get(item_id):
+        notes["cancelled"] = cancel
+        return [GateResult("silent", item_id, [cancelled_reason(cancel) + ". 그 뒤 가족 답장은 기록만 하고 판단하지 않음"],
                            notes=notes, kind="family")]
     if not pending:
         return [GateResult("hold", item_id, ["보류: 이 물건으로 직전에 보낸 가족 메시지가 없어 답장을 이을 곳이 없음"],
@@ -619,6 +654,20 @@ def run_gate(event: dict, world: World, mode: str = "normal") -> list[GateResult
 
     if kind == "family_reply":
         return _family_reply_gate(event, world, mode)
+
+    if kind == "user_cancelled":
+        state = world.state
+        if bought := state["purchased"].get(item_id):
+            return _hold(item_id, f"보류: 이미 구매 기록이 있음({bought['at']} {bought['seller']} {won(bought['price'])}). "
+                                  f"결제 뒤 취소는 판매처의 주문 취소 · 반품 절차입니다", "cancel")
+        if prev := state["cancelled"].get(item_id):
+            return [GateResult("silent", item_id, [f"이미 취소함({prev['at']}): 다시 적지 않음"],
+                               notes={"cancelled": prev}, kind="cancel")]
+        _apply(world, event)
+        cancel = state["cancelled"][item_id]
+        return [GateResult("cancel", item_id, [
+            cancelled_reason(cancel) + ". 이후 결제 안내 · 마감 리마인더 · 가족 메시지를 내지 않음"],
+            notes={"cancelled": cancel}, kind="cancel")]
 
     if kind == "tick":
         return [_tick_one(world, t, mode) for t in targets]

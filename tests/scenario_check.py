@@ -11,7 +11,7 @@ from purchase_agent.world import load_events
 
 REQUIRED_KEYS = ("run_id", "run_at", "clock_note", "event", "gate", "evidence", "tool_calls", "approvals",
                  "final_action", "reason", "thread_id", "pending_interrupts", "outcome")
-CODE_ONLY_ACTIONS = ("침묵", "보류", "구매 기록", "가격 보호 알림", "마감 리마인더")
+CODE_ONLY_ACTIONS = ("침묵", "보류", "구매 기록", "가격 보호 알림", "마감 리마인더", "취소 기록")
 READ_TOOLS = {"get_user_profile", "get_price_stats", "get_coupon_observations", "get_checkout_options",
               "get_previous_alerts", "get_rejection_history"}
 

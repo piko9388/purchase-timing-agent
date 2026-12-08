@@ -150,6 +150,8 @@ class World:
         state.setdefault("profile_overrides", {})
         state.setdefault("reminders", [])
         state.setdefault("user_style", [])
+        state.setdefault("calendars", {})  # 물건별 사용자 승인으로 남긴 캘린더 등록(.ics UID). 취소 때 지움 파일을 만든다
+        state.setdefault("cancelled", {})  # 물건별 사용자 취소(user_cancelled)
         profile = {k: v for k, v in _load_json(scenario, "profile.json").items() if not k.startswith("_")}
         # 가족 답장으로 정해진 값(need_by 등)은 상태에 남아 프로필을 덮는다
         profile.update(state["profile_overrides"])

@@ -16,9 +16,10 @@ SCENARIOS = scenario_dirs(EXAMPLES)
 
 
 def test_inventory_not_empty():
-    """대조 대상이 0 이면 실패: 시나리오 12개 이상(4단계: 11 · 12 추가), 모든 이벤트에 기대값."""
-    actions = check_inventory(SCENARIOS, 12)
-    assert {"행동", "침묵", "보류", "승인 거절", "정정", "가족 답장", "결제 안내", "구매 기록", "마감 리마인더"} <= actions
+    """대조 대상이 0 이면 실패: 시나리오 14개 이상(4단계: 11 · 12, 제출 보강: 13 · 14 추가), 모든 이벤트에 기대값."""
+    actions = check_inventory(SCENARIOS, 14)
+    assert {"행동", "침묵", "보류", "승인 거절", "정정", "가족 답장", "결제 안내", "구매 기록", "마감 리마인더",
+            "취소 기록"} <= actions
 
 
 def test_empty_events_file_fails(tmp_path):

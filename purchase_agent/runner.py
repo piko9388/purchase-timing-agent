@@ -13,13 +13,13 @@ from .agent import preset_decisions
 from .checks import FAMILY_DECISIONS
 from .config import CLOCK_NOTE
 from .gate import GateResult, decision_key, rejection_policy, run_gate
-from .tools import EventContext, headline, render_card, write_card_files
-from .world import World, fmt_time, load_events, won
+from .tools import EventContext, build_cancel_ics, headline, render_card, write_card_files
+from .world import World, fmt_time, load_events, parse_date, won
 
 ACTION_ACT, ACTION_SILENT, ACTION_HOLD, ACTION_REJECTED, ACTION_CORRECTED = (
     "행동", "침묵", "보류", "승인 거절", "정정")
 ACTION_FAMILY, ACTION_PAY, ACTION_PURCHASED, ACTION_PROTECT = "가족 답장", "결제 안내", "구매 기록", "가격 보호 알림"
-ACTION_REMIND = "마감 리마인더"
+ACTION_REMIND, ACTION_CANCELLED = "마감 리마인더", "취소 기록"
 
 
 def _portable(line: str, out: Path) -> str:
@@ -43,8 +43,11 @@ def run_agent(*args, **kwargs):
 
 def replay(scenario: Path, out: Path, *, gate_mode: str = "normal", model_mode: str = "offline",
            approvals_path: Path | None = None, log: Callable[[str], None] = print,
-           events: list[dict] | None = None, run_label: str | None = None) -> dict:
-    """events 를 주면 시나리오의 events.jsonl 대신 그것을 재생한다(ingest 가 붙여 넣은 이벤트를 이어 붙일 때)."""
+           events: list[dict] | None = None, run_label: str | None = None,
+           ingest_info: dict[str, dict] | None = None) -> dict:
+    """events 를 주면 시나리오의 events.jsonl 대신 그것을 재생한다(ingest 가 붙여 넣은 이벤트를 이어 붙일 때).
+
+    ingest_info 는 {이벤트 id: 추출 요약}. 그 이벤트 줄에 `ingest`(원문 · 모델 · 모델이 뽑은 칸 · 시도 수)를 붙인다."""
     scenario = scenario.resolve()
     world = World.load(scenario)
     events = load_events(scenario) if events is None else events
@@ -79,15 +82,20 @@ def replay(scenario: Path, out: Path, *, gate_mode: str = "normal", model_mode: 
                     "model": None, "card": None, "outbox": [],
                     "thread_id": None, "pending_interrupts": 0, "followup": None, "family_decision": None,
                 }
-                if g.verdict in ("hold", "silent", "record", "notice", "remind"):
+                if ingest_info and isinstance(event, dict) and event.get("id") in ingest_info:
+                    rec["ingest"] = ingest_info[event["id"]]
+                if g.verdict in ("hold", "silent", "record", "notice", "remind", "cancel"):
                     action = {"hold": ACTION_HOLD, "silent": ACTION_SILENT, "record": ACTION_PURCHASED,
-                              "notice": ACTION_PROTECT, "remind": ACTION_REMIND}[g.verdict]
+                              "notice": ACTION_PROTECT, "remind": ACTION_REMIND,
+                              "cancel": ACTION_CANCELLED}[g.verdict]
                     rec |= {"final_action": action, "reason": "; ".join(g.reasons),
                             "evidence": {"gate_view": gate_view(g)}}
                     if g.verdict == "notice":
                         rec["outbox"] = [_write_notice(outbox, event, g)]
                     if g.verdict == "remind":
                         rec["outbox"] = [_write_reminder(world, outbox, event, g)]
+                    if g.verdict == "cancel":
+                        rec["outbox"] = _write_cancel(world, outbox, event, g)
                 else:
                     try:
                         rec |= _judge(world, g, event, outbox, model_mode, f"{run_id}:{event['id']}:{g.item_id}")
@@ -101,6 +109,7 @@ def replay(scenario: Path, out: Path, *, gate_mode: str = "normal", model_mode: 
                     "consent": world.state["consents"].get(g.item_id),
                     "pending_family": world.state["pending_family"].get(g.item_id),
                     "purchased": world.state["purchased"].get(g.item_id),
+                    "cancelled": world.state["cancelled"].get(g.item_id),
                     "need_by": world.need_by(),
                     "user_style": [n["note"] for n in world.state.get("user_style", [])],
                 }
@@ -128,6 +137,7 @@ def gate_view(g: GateResult) -> dict:
         "suppression": n.get("suppression"),
         "consent": n.get("consent"),
         "purchased": n.get("purchased"),
+        "cancelled": n.get("cancelled"),
         "pending_family": n.get("pending_family"),
         "reminder": ({k: (n["reminder"].get(k)) for k in ("sale_end", "hours_left", "key")}
                      if n.get("reminder") else None),
@@ -168,6 +178,39 @@ def _write_reminder(world: World, outbox: Path, event: dict, g: GateResult) -> s
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     world.state["reminders"].append({"key": r["key"], "at": fmt_time(world.now), "event_id": event["id"]})
     return str(path)
+
+
+def _write_cancel(world: World, outbox: Path, event: dict, g: GateResult) -> list[str]:
+    """사용자 취소 기록(코드가 쓴다, 모델 호출 없음). 캘린더 등록이 있었으면 같은 UID 의 지움 .ics 를 함께 남긴다.
+    가족에게 보낸 메시지 · 가족 동의가 있었으면 그 사실만 적고, 가족에게 자동으로 보내지 않는다(밖으로 나가는 행동은 승인 뒤)."""
+    c = g.notes["cancelled"]
+    stopped = c.get("stopped") or {}
+    alert, consent, pending, cal = (stopped.get(k) for k in ("alert", "consent", "pending_family", "calendar"))
+    item = world.items[g.item_id]
+    lines = [f"# 사용자 취소 — {item['name']}", "",
+             f"- 취소: {c['at']}" + (f" 「{c['text']}」" if c.get("text") else ""),
+             "- 지난 「지금 사기」 알림: " + (f"{alert.get('at')} {alert.get('seller')} {won(alert.get('final_price'))}"
+                                         if alert else "없음"),
+             "- 가족 동의: " + (f"{consent.get('decision_label', consent.get('decision'))} — 닫음(결제 안내를 내지 않음)"
+                             if consent else "없음"),
+             "- 답을 기다리던 가족 메시지: " + (f"{pending['at']} 보냄 — 닫음" if pending else "없음")]
+    if consent or pending:
+        lines.append("- 가족에게 알리기: 취소 사실은 자동으로 보내지 않습니다. 필요하면 직접 알려 주십시오")
+    outbox.mkdir(parents=True, exist_ok=True)
+    written = []
+    if cal:
+        ics = outbox / f"{event['id']}-{g.item_id}-sale-end-cancel.ics"
+        ics.write_bytes(build_cancel_ics(cal["uid"], world.now, parse_date(cal["sale_end"]),
+                                         cal.get("title") or item["name"]).encode("utf-8"))
+        lines.append(f"- 캘린더: {cal['file']} 일정을 지우는 파일 {ics.name}(같은 UID, METHOD:CANCEL)")
+        written.append(str(ics))
+        world.state["calendars"].pop(g.item_id, None)
+    else:
+        lines.append("- 캘린더: 등록한 일정 없음")
+    lines.append("- 이후: 이 물건의 가격 · 쿠폰 · 프로필 변경 · 가족 답장 · 예약 시각은 침묵합니다(결제 안내 · 리마인더 없음)")
+    path = outbox / f"{event['id']}-{g.item_id}-cancel.md"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return [str(path)] + written
 
 
 def outcome_line(rec: dict) -> str:
@@ -235,6 +278,8 @@ def _judge(world: World, g, event: dict, outbox: Path, model_mode: str, thread_i
         consent["last_notified_at"] = fmt_time(world.now)
 
     calendar = [a for a in res["approvals"] if a["tool"] == "register_sale_end_ics"]
+    if ctx.calendar:
+        state["calendars"][item_id] = ctx.calendar
     if calendar and calendar[-1]["decision"] == "reject":
         why = calendar[-1].get("message") or "사유 없음"
         reasons.append(f"캘린더 등록을 사용자가 거절(「{why}」): 등록하지 않음으로만 기록")

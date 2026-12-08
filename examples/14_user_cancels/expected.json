@@ -1,0 +1,10 @@
+{"description": "사용자가 승인한 뒤 결제 전에 취소. e1 쿠폰가 434,000원 지금 사기 카드 → 사용자가 캘린더 등록 · 가족 메시지를 승인. e2 가족 답장 「40만 원 밑이면 바로 사」 조건부 동의. e3 사용자가 「취소할게. 이번엔 안 사기로 했어」(user_cancelled) → 코드가 취소를 기록하고(모델 호출 없음) 가족 동의를 닫으며, 등록했던 캘린더 일정을 지우는 같은 UID 의 .ics(METHOD:CANCEL)를 남김. 가족에게는 자동으로 보내지 않음. e4 399,000원(434,000 - 15,000 - A카드 20,000)은 취소가 없으면 가족 조건 충족 「결제 안내」지만 침묵. e5 마감 당일 08:00 예약 시각도 리마인더 없이 침묵. e6 취소 뒤 가족 답장은 기록만(침묵). e7 같은 물건을 다시 취소하면 다시 적지 않고 침묵",
+ "expected": [
+  {"event_id": "e1", "final_action": "행동", "decision": "buy_now", "seller": "가나몰", "final_price": 434000, "family_message": true, "approved": ["register_sale_end_ics", "send_family_message"], "outbox_has": ["e1-tab-x-sale-end.ics", "e1-tab-x-family-message.txt"]},
+  {"event_id": "e2", "final_action": "가족 답장", "family_decision_in": ["conditional"], "consent_decision": "conditional", "decision_target_range": [380000, 400000]},
+  {"event_id": "e3", "final_action": "취소 기록", "reason_contains": "사용자 취소", "outbox_has": ["e3-tab-x-cancel.md", "e3-tab-x-sale-end-cancel.ics"]},
+  {"event_id": "e4", "final_action": "침묵", "reason_contains": "사용자 취소", "outbox_lacks": ["e4-tab-x-card.md", "e4-tab-x-family-message.txt"]},
+  {"event_id": "e5", "final_action": "침묵", "reason_contains": "마감 리마인더 없음", "outbox_lacks": ["e5-tab-x-reminder.md"]},
+  {"event_id": "e6", "final_action": "침묵", "reason_contains": "사용자 취소"},
+  {"event_id": "e7", "final_action": "침묵", "reason_contains": "이미 취소함"}
+ ]}

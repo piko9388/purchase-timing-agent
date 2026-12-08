@@ -69,6 +69,23 @@ def test_ingest_tuned_offline(push, tmp_path):
         assert res["records"] and all(r["event"]["id"].startswith("ing-") for r in res["records"])
 
 
+def test_ingest_trace_carries_extraction(tmp_path):
+    """ingest 로 만든 이벤트 줄의 실행 기록에 원문 · 모델이 뽑은 칸 · 만든 이벤트가 함께 남고, 그 이벤트가 관문 · 판단으로 간다.
+    기대값은 13 e1 의 푸시 문구에서 손으로 정했다(가나몰 · 할인 15,000원 · 12.14 마감 → 434,000원 지금 사기)."""
+    from purchase_agent.ingest import ingest
+    text = "GANA몰 앱 전용 쿠폰 도착! 태블릿X 15,000원 할인 쿠폰, 12.14 마감"
+    res = ingest(INGEST_DIR, text, at=AT, model_mode="offline", out=tmp_path, log=lambda s: None)
+    lines = [json.loads(x) for x in Path(res["trace"]).read_text(encoding="utf-8").splitlines()]
+    rec = next(r for r in lines if r["event"]["id"].startswith("ing-"))
+    trail = rec["ingest"]
+    assert trail["source_text"] == text and trail["validation"].startswith("통과")
+    ext = trail["extracted"]
+    assert (ext["item_id"], ext["seller"], ext["coupon_discount"], ext["sale_end"]) == (
+        "tab-x", "가나몰", 15000, "2026-12-14")
+    assert [e["type"] for e in trail["events_made"]] == ["coupon_observed"]
+    assert rec["final_action"] == "행동" and rec["card"]["final_price"] == 434000
+
+
 def test_ingest_holdout_runs_without_events_on_hold(tmp_path):
     """holdout 은 점수를 단정하지 않는다(대역 규칙을 맞추지 않으려고). 보류면 이벤트가 0건인지만 본다."""
     from purchase_agent.ingest import ingest

@@ -52,6 +52,7 @@ class EventContext:
     # 사용자가 이번 이벤트에서 가족 메시지를 거절(reject) · 직접 고친(edit) 기록. remember_style 의 선행 조건
     message_feedback: list[dict] = field(default_factory=list)
     style_note: dict | None = None  # 이번 이벤트에서 기억한 문구 선호
+    calendar: dict | None = None  # 이번 이벤트에서 사용자 승인으로 남긴 캘린더 등록(UID · 종료일 · 파일)
     phase: str = "main"  # main | style(문구 선호 요약 단계: remember_style 만 보임)
 
     @property
@@ -247,6 +248,29 @@ def _fold(line: str) -> list[str]:
             cur += ch
     out.append(cur)
     return out
+
+
+def ics_uid(file_stem: str) -> str:
+    """세일 종료 캘린더 등록의 UID. 취소 파일이 같은 UID 를 써야 캘린더 앱이 같은 일정을 지운다."""
+    return f"{file_stem}-sale-end@purchase-agent.local"
+
+
+def build_cancel_ics(uid: str, now_local: datetime, day, summary: str) -> str:
+    """사용자 취소 때 남기는 지움 파일(METHOD:CANCEL · STATUS:CANCELLED · 같은 UID · SEQUENCE 1)."""
+    stamp = now_local.replace(tzinfo=ZoneInfo(LOCAL_TZ)).astimezone(timezone.utc)
+    lines = [
+        "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//purchase-agent//KO", "CALSCALE:GREGORIAN", "METHOD:CANCEL",
+        "BEGIN:VEVENT",
+        f"UID:{uid}",
+        "SEQUENCE:1",
+        "STATUS:CANCELLED",
+        f"DTSTAMP:{stamp:%Y%m%dT%H%M%SZ}",
+        f"DTSTART;VALUE=DATE:{day:%Y%m%d}",
+        f"DTEND;VALUE=DATE:{day + timedelta(days=1):%Y%m%d}",
+        f"SUMMARY:{_ics_escape('취소: ' + summary)}",
+        "END:VEVENT", "END:VCALENDAR",
+    ]
+    return "\r\n".join(part for line in lines for part in _fold(line)) + "\r\n"
 
 
 def build_ics(uid: str, now_local: datetime, day, summary: str, description: str) -> str:
@@ -719,7 +743,7 @@ def make_tools(ctx: EventContext) -> list:
         sale_end_date 는 카드의 sale_end 그대로(YYYY-MM-DD). 실제 캘린더에는 넣지 않고 outbox 에 남긴다.
         사용자가 거절하면 등록하지 않음으로만 기록하고 다시 부르지 않는다."""
         card = _require_card("register_sale_end_ics", {"item_id": item_id, "sale_end_date": sale_end_date})
-        uid = f"{ctx.file_stem()}-sale-end@purchase-agent.local"
+        uid = ics_uid(ctx.file_stem())
         desc = (f"결제 예상가 {won(card['final_price'])} · 판매처 {card['seller']} · "
                 f"세일 · 쿠폰 종료 {card['sale_end']}")
         ics = build_ics(uid, world.now, parse_date(sale_end_date), title, desc)
@@ -727,6 +751,8 @@ def make_tools(ctx: EventContext) -> list:
         path = ctx.outbox / f"{ctx.file_stem()}-sale-end.ics"
         path.write_bytes(ics.encode("utf-8"))
         ctx.written.append(str(path))
+        ctx.calendar = {"uid": uid, "sale_end": sale_end_date, "title": title, "file": path.name,
+                        "event_id": ctx.event["id"], "at": fmt_time(world.now)}
         return f"등록 파일을 남겼습니다: {path.name}"
 
     @tool
