@@ -1,0 +1,57 @@
+{
+ "item_id": "tab-x",
+ "decision": "buy_now",
+ "seller": "가나몰",
+ "final_price": 434000,
+ "usual_price_90d": 488000,
+ "all_time_low": 452000,
+ "reason": "기본 성향 「최저가 우선」에서 출발해 상한 이하 후보를 저울질했습니다. 권하는 곳: 가나몰(434,000원, 4일). 지금 사기 상한(min(목표가, 예산)) 440,000원 이하이고 90일 평소 결제가 465,000원보다 31,000원 낮아 지금 사기를 권합니다.",
+ "sale_end": "2026-12-14",
+ "suggested_target": null,
+ "correction_note": null,
+ "tradeoff_note": null,
+ "history_note": null,
+ "family_message": "가상 태블릿 X 11형 128GB, 가나몰에서 434,000원에 사려고 해요(90일 평소 결제가 465,000원보다 31,000원 낮아요). 2026-12-14까지래요. 괜찮을까요?",
+ "steps": [
+  {
+   "step": "판매가",
+   "amount": 469000,
+   "after": 469000
+  },
+  {
+   "step": "쿠폰: 가나몰 쿠폰(푸시)",
+   "discount": 15000,
+   "after": 454000,
+   "coupon_id": "ing-54e34240-coupon",
+   "obs_key": "ing-54e34240-coupon@2026-12-08T09:00",
+   "observed_at": "2026-12-08T09:00"
+  },
+  {
+   "step": "A카드 5% 할인(최대 20,000원)",
+   "discount": 20000,
+   "after": 434000
+  }
+ ],
+ "delivery_days": 4,
+ "arrive_on": "2026-12-12",
+ "need_by": null,
+ "coupons_used": [
+  "ing-54e34240-coupon@2026-12-08T09:00"
+ ],
+ "mode": "normal",
+ "headline": "12-14 23:59 전 가나몰에서 A카드로 434,000원",
+ "todo": [
+  "가나몰 상품 페이지 열기: https://ganamall.example/p/tab-x",
+  "쿠폰 받기 — 가나몰 쿠폰(푸시)(-15,000원)",
+  "결제 카드 선택 — A카드 5% 할인(최대 20,000원)(-20,000원)",
+  "결제 — 최종 434,000원, 2026-12-14 23:59 전"
+ ],
+ "url": "https://ganamall.example/p/tab-x",
+ "key_numbers": [
+  "결제 예상가 434,000원",
+  "상한 대비 6,000원 낮음",
+  "마감 12-14 23:59"
+ ],
+ "style_applied": null,
+ "family_status": "보냄(사용자 승인). 가족 답장을 기다립니다"
+}
