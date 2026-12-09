@@ -1,0 +1,60 @@
+{
+ "runs": [
+  {
+   "name": "01_action",
+   "kind": "scenario",
+   "run_id": "01a25a37-0f1e-7309-97aa-e05470ee572c",
+   "project": "purchase-timing-agent",
+   "run_at": "2026-12-09T18:51:40",
+   "seconds": 13.2,
+   "final_actions": [
+    "행동"
+   ]
+  },
+  {
+   "name": "13_one_week",
+   "kind": "scenario",
+   "run_id": "01a25a37-42cb-70ba-9661-837c5c5249d0",
+   "project": "purchase-timing-agent",
+   "run_at": "2026-12-09T18:52:09",
+   "seconds": 28.8,
+   "final_actions": [
+    "행동",
+    "가족 답장",
+    "침묵",
+    "결제 안내",
+    "마감 리마인더",
+    "구매 기록",
+    "침묵"
+   ]
+  },
+  {
+   "name": "14_user_cancels",
+   "kind": "scenario",
+   "run_id": "01a25a37-b35d-7421-b7fb-f9c3f013a534",
+   "project": "purchase-timing-agent",
+   "run_at": "2026-12-09T18:52:27",
+   "seconds": 18.4,
+   "final_actions": [
+    "행동",
+    "가족 답장",
+    "취소 기록",
+    "침묵",
+    "침묵",
+    "침묵",
+    "침묵"
+   ]
+  },
+  {
+   "name": "ingest_20261208T0900",
+   "kind": "ingest",
+   "run_id": "01a25a37-fb1d-7383-859d-75aba3047d27",
+   "project": "purchase-timing-agent",
+   "run_at": "2026-12-09T18:52:41",
+   "seconds": 13.2,
+   "final_actions": [
+    "행동"
+   ]
+  }
+ ]
+}

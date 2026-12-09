@@ -34,6 +34,20 @@ PROJECT = "purchase-timing-agent"
 PUBLIC_API = "https://api.smith.langchain.com/api/v1/public/{token}/run"
 
 
+def _mask_tracebacks() -> None:
+    """승인 대기(GraphInterrupt)는 추적에 「오류」로 남고, 그 호출 경로에 홈 경로가 들어간다.
+    올리기 전에 홈 경로를 ~ 로 바꾼다. 공개 전 검사(scan_trace)는 그대로 둔다."""
+    from langchain_core.tracers.core import _TracerCore
+
+    home = str(Path.home())
+    orig = _TracerCore._get_stacktrace
+
+    def masked(error: BaseException) -> str:
+        return orig(error).replace(home, "~")
+
+    _TracerCore._get_stacktrace = staticmethod(masked)
+
+
 def _tracing_on() -> bool:
     config.load_dotenv()
     os.environ.setdefault("LANGSMITH_PROJECT", PROJECT)
@@ -53,6 +67,8 @@ def _settle(job_out: Path, dest: Path) -> None:
 
 def cmd_run(args) -> int:
     tracing = _tracing_on()
+    if tracing:
+        _mask_tracebacks()
     if not tracing and not args.allow_no_langsmith:
         print("LangSmith 가 꺼져 있습니다(LANGSMITH_API_KEY · LANGSMITH_TRACING=true 필요). "
               "추적 없이 돌리려면 --allow-no-langsmith", file=sys.stderr)
